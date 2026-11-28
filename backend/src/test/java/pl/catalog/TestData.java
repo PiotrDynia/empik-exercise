@@ -37,4 +37,22 @@ public final class TestData {
 		return jdbc.sql("INSERT INTO product (ean, name, category_id, status) VALUES (?, ?, ?, 'DRAFT') RETURNING id")
 				.params(ean, name, categoryId).query(Long.class).single();
 	}
+
+	/** Product with explicit status, completeness and modification time (bypasses the domain model). */
+	public long product(String ean, String name, long categoryId, String status, int requiredFilled,
+			int requiredTotal, java.time.Instant updatedAt) {
+		return jdbc.sql("""
+				INSERT INTO product (ean, name, category_id, status, required_filled, required_total, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""")
+				.params(ean, name, categoryId, status, requiredFilled, requiredTotal,
+						java.sql.Timestamp.from(updatedAt))
+				.query(Long.class).single();
+	}
+
+	public void dictionaryValue(long productId, long attributeId, long entryId) {
+		jdbc.sql("""
+				INSERT INTO product_attribute_value (product_id, attribute_id, position, dictionary_entry_id)
+				VALUES (?, ?, (SELECT count(*) FROM product_attribute_value WHERE product_id = ? AND attribute_id = ?), ?)""")
+				.params(productId, attributeId, productId, attributeId, entryId).update();
+	}
 }

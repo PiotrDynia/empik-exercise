@@ -437,7 +437,11 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - Search ranking: starts with the query → a word starts with it → contains it. `%` and `_` are escaped, so they don't act as wildcards. Responses return `hasMore` (fetch `limit` + 1 rows).
      - Measured on the 50k publisher dictionary: empty query 0.1 ms (btree), 3+ characters 0.6 ms (trigram GIN), 1 character 23 ms (sequential scan; trigrams need 3+ characters). Acceptable, and the UI debounces typing.
      - Not done: accent-insensitive search ("lodz" → "Łódź"). It would need the `unaccent` extension in the normalized column; noted for the README.
-   - The product list query with all filters, sort and paging.
+   - The product list query with all filters, sort and paging. ✅
+     - `GET /api/products?q=&categoryId=&status=&entryId=&sort=name,asc|name,desc|updatedAt,asc|updatedAt,desc&page=0&size=50` (size up to 100) returns `{items, page, size, total, totalPages}`.
+     - `ProductFilter` → `ProductFilterSql` builds the WHERE clause with bind parameters only; the bulk change "all matching filters" (phase 4) will reuse it.
+     - An unknown category gives 400 `UNKNOWN_CATEGORY`; a bad sort gives 400 `INVALID_SORT`.
+     - Baseline on 200k products, measured end to end with `curl` after warm-up: most combinations take 10–45 ms. Outliers: a 2-character name search (`q=la`) takes 178 ms because trigrams need 3+ characters, and a deep page (`page=3000`) takes 152 ms because of the offset. Both go to the next step.
    - Check the plans with `EXPLAIN ANALYZE` and add or adjust indexes.
    - Frontend list screen with URL state and filters.
 3. **Write side**

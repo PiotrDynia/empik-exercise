@@ -7,6 +7,8 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import pl.catalog.common.SqlLike;
+
 @Repository
 public class DictionaryRepository {
 
@@ -45,7 +47,7 @@ public class DictionaryRepository {
 					.param("attributeId", attributeId).param("limit", limit)
 					.query(MAPPER).list();
 		}
-		String escaped = escapeLike(normalized);
+		String escaped = SqlLike.escape(normalized);
 		return jdbc.sql("""
 				SELECT id, attribute_id, value FROM dictionary_entry
 				WHERE attribute_id = :attributeId AND normalized_value LIKE :contains ESCAPE '\\'
@@ -60,10 +62,5 @@ public class DictionaryRepository {
 				.param("wordPrefix", "% " + escaped + "%")
 				.param("limit", limit)
 				.query(MAPPER).list();
-	}
-
-	/** User input is a literal fragment: % and _ must not act as wildcards. */
-	static String escapeLike(String value) {
-		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 }
