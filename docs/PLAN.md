@@ -365,7 +365,9 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
 - **Why this version:** the official release notes say 4.42.0 (2025-06-04) raised the minimum to macOS Ventura 13.3. That makes 4.41.2 (2025-05-06, build 191736) the last release for Monterey; its update feed (appcast) lists `minimumSystemVersion 12.0.0`.
 - **Installer:** `https://desktop.docker.com/mac/main/amd64/191736/Docker.dmg` (Intel, about 625 MB). Check the code signature (`codesign`/`spctl`) before installing.
 - **Settings:** give it 4 CPUs, 6 GB RAM and a 40 GB disk. Turn off automatic updates, because newer versions won't run on macOS 12.
+- **Settings → Advanced:** CLI tools set to *System*, and *Allow the default Docker socket* turned on. Without these there's no `docker` command on the PATH and no `/var/run/docker.sock`.
 - **Testcontainers** finds Docker Desktop's socket without any extra configuration.
+- **Installed and verified 2026-11-28:** Engine 28.1.1, Compose v2.35.1, 4 CPUs and 6 GB RAM. `hello-world` runs, and `postgres:17` (17.12) runs with `pg_trgm` 1.6.
 - **Rejected alternatives:**
   - *Colima via Homebrew:* there are no prebuilt binaries for Intel/Monterey, so QEMU, Lima, Colima and Docker would all have to build from source.
   - *Native Postgres without Docker:* leaves `docker compose` and Testcontainers untested locally.
@@ -391,7 +393,7 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
 
 ## Implementation phases (each one is a group of meaningful commits; don't squash)
 
-0. **Skeleton**
+0. **Skeleton** ✅ (done 2026-11-28)
    - `git init`, `.gitignore`, `docs/PLAN.md`.
    - Maven Spring Boot app with a health endpoint.
    - Vite React TypeScript app with Mantine and the router.
