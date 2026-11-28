@@ -5,6 +5,9 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:catalog}
     username: ${DB_USER:catalog}
     password: ${DB_PASSWORD:catalog}
+  mvc:
+    problemdetails:
+      enabled: true # framework errors (400 validation, 404 route...) as RFC 7807 too
   jpa:
     open-in-view: false # no lazy loading from controllers; services load what they need
     hibernate:
@@ -15,6 +18,10 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+
+catalog:
+  seed:
+    enabled: true # generate the data set on first start (empty DB); sizes: see SeedProperties
 
 server:
   port: 8081

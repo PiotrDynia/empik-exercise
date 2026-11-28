@@ -31,8 +31,9 @@ services:
       test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health/readiness"]
       interval: 5s
       timeout: 3s
+      # The first start seeds the database (~200k products) before reporting ready.
       start_period: 30s
-      retries: 30
+      retries: 60
 
   frontend:
     build: ./frontend

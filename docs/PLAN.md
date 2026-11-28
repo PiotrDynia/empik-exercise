@@ -355,7 +355,24 @@ The `DataSeeder` runs when `product` is empty and `catalog.seed.enabled=true`. S
 - EANs are valid EAN-13 with Polish prefixes `590…`.
 - `updated_at` is spread over the past two years.
 
-**After loading.** Completeness counters are computed with one SQL statement, then `ANALYZE` runs. Target time: under about a minute. The seeder logs timings, which go into the README.
+**After loading.** Completeness counters are computed during generation, using `CategoryTree`, rather than with an SQL pass afterwards. After loading, the seeder aligns the sequences and runs `ANALYZE`. Target time: under about a minute. The seeder logs timings, which go into the README.
+
+> **Implemented (phase 1, steps 2–3).**
+> - **Timing.** The first full-size seed took **141 s**, of which writing the 4.18M values took 123 s: every row triggered three foreign-key checks and updated two indexes.
+> - **Fix:** `BulkLoadIndexes` reads the secondary index, unique and foreign-key definitions of `product` and `product_attribute_value` from the Postgres catalog, drops them, runs the `COPY`, then recreates them in the same transaction.
+>   - The index builds get `maintenance_work_mem = 256MB`.
+>   - Primary keys and CHECK constraints stay in place.
+>   - A test checks that the definitions after seeding are identical to those before.
+> - **Result:** **37 s** in total (structure 4 s, products 5 s, values 14 s, indexes and constraints 14 s, `ANALYZE` 1 s), about 3.8× faster.
+> - **Profile** (`scripts/data-profile.sql`):
+>   - **Volumes:** 200,000 products, 500 categories, 300 attributes, 54,198 dictionary entries (the largest has 50,000), 4,180,759 values.
+>   - **Categories per depth 1–6:** 8 / 54 / 128 / 170 / 119 / 21.
+>   - **Attribute types:** text 125, number 60, yes/no 27, dictionary 88; 38 are multi-valued.
+>   - **Values per product:** 20.9 on average; min 3, 10th percentile 15, median 21, 90th percentile 26, max 38.
+>   - **Status:** 64.8% ACTIVE, all complete (8.4 of 8.4 required); DRAFT products average 5.0 of 8.4.
+>   - **Categories:** the biggest has 35,120 products and the median 144; no category is empty, and 96.8% of products are in leaf categories.
+>   - **Publishers:** 10,170 are used. The top one has 5,121 products and the median 1, a long tail.
+>   - **Sizes:** `product_attribute_value` is 269 MB of data plus 292 MB of indexes; `product` is 25 MB plus 40 MB.
 
 ## Local environment and prerequisites
 
@@ -409,12 +426,17 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
    - Vite React TypeScript app with Mantine and the router.
    - Install Docker (see "Local environment and prerequisites").
    - `docker-compose.yml` running end to end.
-1. **Schema and seeder**
+1. **Schema and seeder** ✅ (done 2026-11-28)
    - Flyway V1, the JPA entities, `CategoryTree`.
    - `DataSeeder` with COPY.
    - Check the volumes and timing.
 2. **Read side**
-   - Category and attribute endpoints, dictionary search.
+   - Category and attribute endpoints, dictionary search. ✅
+     - Also `GET /api/dictionary-entries/{id}`, for showing the label of a filter restored from the URL.
+     - Errors are RFC 7807 problem details with a `code` property (`NOT_FOUND`, `NOT_A_DICTIONARY_ATTRIBUTE`) for Polish messages in the UI.
+     - Search ranking: starts with the query → a word starts with it → contains it. `%` and `_` are escaped, so they don't act as wildcards. Responses return `hasMore` (fetch `limit` + 1 rows).
+     - Measured on the 50k publisher dictionary: empty query 0.1 ms (btree), 3+ characters 0.6 ms (trigram GIN), 1 character 23 ms (sequential scan; trigrams need 3+ characters). Acceptable, and the UI debounces typing.
+     - Not done: accent-insensitive search ("lodz" → "Łódź"). It would need the `unaccent` extension in the normalized column; noted for the README.
    - The product list query with all filters, sort and paging.
    - Check the plans with `EXPLAIN ANALYZE` and add or adjust indexes.
    - Frontend list screen with URL state and filters.
