@@ -31,7 +31,7 @@ The reviewers care about the *reasons* behind decisions, a clean commit history,
 | DB | PostgreSQL 16+, Flyway migrations, `pg_trgm` extension |
 | Attribute storage | EAV with typed columns: one row per value |
 | Data access | JPA/Hibernate for product aggregate writes (`@Version`). `JdbcClient` and plain SQL for the list query, bulk updates and COPY seeding. |
-| Frontend | Vite, React, TypeScript, TanStack Router (typed URL search params), TanStack Query (server state, no Redux), Mantine v7 |
+| Frontend | Node 22 LTS, Vite 8, React 19, TypeScript 6 (typescript-eslint doesn't support 7 yet), TanStack Router with code-based routes (typed URL search params, no codegen plugin), TanStack Query (server state, no Redux), Mantine 9 |
 | Category change | Values the new category doesn't define are **dropped**. The form warns before saving and lists them. |
 | ACTIVE invariant | Enforced on every write path. A form save that breaks it gets a validation error. Bulk change **skips** those products and reports them. The DB CHECK constraint is a safety net. |
 | Concurrency | Optimistic locking: `version` column, `ETag`/`If-Match`, `409` → conflict dialog |
@@ -353,42 +353,22 @@ The `DataSeeder` runs when `product` is empty and `catalog.seed.enabled=true`. S
 
 - macOS 12.7.6 (Monterey) on Intel x86_64 (Haswell i7), 16 GB RAM, about 30 GB free disk
 - Java 21
-- Node 20.18
+- Node 22 LTS, switched from 20.18 with `sudo n install 22`. Vite 8 needs Node 20.19 or later and Vitest 5 needs 22.12 or later. Node 24 and later don't support macOS 12. `frontend/.nvmrc` and `engines` pin 22.
 - Homebrew
+
+npm 10, which ships with Node 22, crashes while building a fresh dependency tree (an arborist `edgesOut` bug with optional peer dependencies). To add or upgrade dependencies, run `npx npm@11 install …`. `npm ci` from the lockfile works fine with npm 10, which covers Docker and reviewers.
 
 Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
 
-**Docker isn't installed yet.** It's needed for:
+**Docker: Docker Desktop 4.41.2** (decided 2026-11-28). It's needed for `docker compose up` (the deliverable) and for the Testcontainers integration tests.
 
-- `docker compose up` (the deliverable),
-- Testcontainers integration tests (phases 1–5).
-
-**Why Monterey makes this awkward:** current Docker Desktop releases support only the three latest macOS majors, which leaves Monterey out. Homebrew treats Monterey as unsupported, so some formulas may build from source instead of installing prebuilt binaries.
-
-**Plan (recommended first, then fallbacks):**
-
-1. **Colima + Docker CLI + Compose plugin, via Homebrew** (recommended).
-   - Free, CLI-only, no license questions, low overhead.
-   - Install:
-     ```
-     brew install colima docker docker-compose
-     ```
-   - Register Compose as a CLI plugin: add `"cliPluginsExtraDirs": ["$(brew --prefix)/lib/docker/cli-plugins"]` to `~/.docker/config.json`.
-   - Start the VM: `colima start --cpu 4 --memory 6 --disk 40`.
-     - 6 GB is enough for Postgres with about 4M value rows, plus the JVM and nginx.
-   - **Risk:** QEMU or Lima may need to build from source on Monterey, which could take a long time. If it fails, use option 2.
-   - **Testcontainers with Colima** needs these environment variables, for example in `~/.zshrc` or `~/.bash_profile`:
-     ```
-     export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
-     export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
-     ```
-2. **The last Docker Desktop release that still supports macOS 12.**
-   - A GUI installer that works on its own. The engine is older, but Compose v2 and Testcontainers work with it.
-   - We need to look up the exact version in Docker's release notes (system requirements per release) before downloading.
-3. **No Docker, as a last resort.**
-   - Install Postgres natively (`brew install postgresql@17`) and run the backend and Vite locally.
-   - Integration tests would point at a local test database instead of Testcontainers.
-   - Explain in the README. The deliverable stays `docker compose up`, since reviewers will have Docker.
+- **Why this version:** the official release notes say 4.42.0 (2025-06-04) raised the minimum to macOS Ventura 13.3. That makes 4.41.2 (2025-05-06, build 191736) the last release for Monterey; its update feed (appcast) lists `minimumSystemVersion 12.0.0`.
+- **Installer:** `https://desktop.docker.com/mac/main/amd64/191736/Docker.dmg` (Intel, about 625 MB). Check the code signature (`codesign`/`spctl`) before installing.
+- **Settings:** give it 4 CPUs, 6 GB RAM and a 40 GB disk. Turn off automatic updates, because newer versions won't run on macOS 12.
+- **Testcontainers** finds Docker Desktop's socket without any extra configuration.
+- **Rejected alternatives:**
+  - *Colima via Homebrew:* there are no prebuilt binaries for Intel/Monterey, so QEMU, Lima, Colima and Docker would all have to build from source.
+  - *Native Postgres without Docker:* leaves `docker compose` and Testcontainers untested locally.
 
 **Done when:**
 
