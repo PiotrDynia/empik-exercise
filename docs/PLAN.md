@@ -1,0 +1,426 @@
+# Product Catalog: Project Plan
+
+> The first step after approval is to copy this file to `docs/PLAN.md` in the repo and commit it on its own.
+> `README.md` is kept for the final write-up: decisions, simplifications and how AI was used.
+
+## Context
+
+This is a recruitment take-home for a Senior Fullstack role (brief: `zadanie.pdf`, in Polish). We are building a product catalog that shop staff use to:
+
+- assign products to categories,
+- fill in attributes,
+- publish products (DRAFT → ACTIVE).
+
+It has to run smoothly on production-like volume:
+
+- 200k products,
+- about 500 categories, up to 6 levels deep,
+- about 300 attributes,
+- a 50k-entry dictionary,
+- about 4M attribute values.
+
+The reviewers care about the *reasons* behind decisions, a clean commit history, and an honest README. The time budget is 4–6 hours of focused work, so we prefer less done well over everything done shallowly.
+
+**Language:** code, docs and commits are in English. **All UI text is in Polish**, and dates and numbers use the `pl-PL` format.
+
+## Agreed decisions
+
+| Area | Decision |
+|---|---|
+| Backend | Java 21, Spring Boot 3.x, Maven |
+| DB | PostgreSQL 16+, Flyway migrations, `pg_trgm` extension |
+| Attribute storage | EAV with typed columns: one row per value |
+| Data access | JPA/Hibernate for product aggregate writes (`@Version`). `JdbcClient` and plain SQL for the list query, bulk updates and COPY seeding. |
+| Frontend | Vite, React, TypeScript, TanStack Router (typed URL search params), TanStack Query (server state, no Redux), Mantine v7 |
+| Category change | Values the new category doesn't define are **dropped**. The form warns before saving and lists them. |
+| ACTIVE invariant | Enforced on every write path. A form save that breaks it gets a validation error. Bulk change **skips** those products and reports them. The DB CHECK constraint is a safety net. |
+| Concurrency | Optimistic locking: `version` column, `ETag`/`If-Match`, `409` → conflict dialog |
+| Bulk change | Async job stored in Postgres. The selection is snapshotted when submitted. A worker processes it in chunks. The UI polls for progress and shows a final report. No broker. |
+| Catalog admin | Categories and attributes are seeded only, and the tree is read-only. The only write to catalog structure is adding a dictionary value inline. |
+| Seeding | Runs on app startup when the DB is empty, using the Postgres `COPY` API. Deterministic random seed. Sizes are configurable, with a small profile for tests. |
+| Tests | JUnit 5, Testcontainers (real Postgres), Vitest + React Testing Library, optional Playwright smoke test |
+| Run | `docker compose up --build` starts Postgres, the backend and the frontend (nginx serving static files and proxying `/api`) |
+
+## Domain model and schema (Flyway `V1__init.sql`)
+
+### `category`
+
+Columns:
+
+- `id`
+- `parent_id` (FK, nullable)
+- `name`
+- `depth`
+- `path` (materialized id path, e.g. `/1/5/23/`)
+
+Categories are read-only at runtime, so the whole tree (about 500 rows) is cached in memory as `CategoryTree`. The cache provides:
+
+- the full name path ("Książki > Literatura > Kryminał"),
+- the subtree id set,
+- the effective attributes per category (own attributes plus inherited ones).
+
+### `attribute`
+
+Columns:
+
+- `id`
+- `code` (unique)
+- `name` (Polish)
+- `type` (`TEXT | NUMBER | BOOLEAN | DICTIONARY`)
+- `multi_valued`
+
+### `category_attribute`
+
+Columns:
+
+- `category_id`
+- `attribute_id`
+- `required`
+
+Primary key: (`category_id`, `attribute_id`).
+
+This link table lets an attribute (e.g. `color`) be reused across separate branches. `required` lives on the link because the brief says the category "defines" attributes. The seeder validates that an attribute is never linked twice on the same root-to-leaf path. *README: explain this choice versus putting `attribute.category_id` directly on the attribute.*
+
+### `dictionary_entry`
+
+Columns:
+
+- `id`
+- `attribute_id`
+- `value`
+- `normalized_value` (generated column: `lower(regexp_replace(trim(value), '\s+', ' ', 'g'))`)
+
+Indexes:
+
+- `UNIQUE(attribute_id, normalized_value)`: duplicates are impossible even under concurrent inserts
+- GIN trigram index on `normalized_value`, for autocomplete
+
+### `product`
+
+Columns:
+
+- `id`
+- `ean` (`char(13)`, unique, EAN-13 checksum validated in the app)
+- `name`
+- `category_id`
+- `status` (`DRAFT | ACTIVE`)
+- `version`
+- `created_at`
+- `updated_at`
+- `required_total` (denormalized)
+- `required_filled` (denormalized)
+
+Constraint: `CHECK (status <> 'ACTIVE' OR required_filled = required_total)`.
+
+Indexes:
+
+- GIN trigram on `name`
+- `(updated_at, id)`
+- `(name, id)`
+- `(category_id)`
+- `(status)`
+
+### `product_attribute_value`
+
+Columns:
+
+- `id`
+- `product_id`
+- `attribute_id`
+- `position`
+- `value_text`
+- `value_number numeric`
+- `value_bool`
+- `dictionary_entry_id` (FK)
+
+Exactly one value column is non-null, enforced by a CHECK.
+
+Indexes:
+
+- `(product_id)`
+- `(dictionary_entry_id, product_id)`: supports the "all products from publisher X" filter
+
+### `bulk_job`
+
+Columns:
+
+- `id`
+- `status` (`QUEUED | RUNNING | DONE | FAILED`)
+- `attribute_id`
+- `operation` (`SET | CLEAR`)
+- `payload jsonb` (the values)
+- `selection_description jsonb` (filters or ids, used for display)
+- `total`
+- `processed`
+- `updated`
+- `skipped`
+- `failed`
+- `created_at`
+- `started_at`
+- `finished_at`
+- `heartbeat_at`
+
+### `bulk_job_item`
+
+Columns:
+
+- `job_id`
+- `product_id`
+- `status` (`PENDING | UPDATED | UNCHANGED | SKIPPED | FAILED`)
+- `reason_code`
+
+### Why denormalize completeness
+
+The list shows "7/9" for 50 rows per page. Computing it on the fly would mean joining the EAV table against the category's effective required set for every row. Instead, the counters are recomputed in the same transaction on every product write (form or bulk). The CHECK constraint makes the ACTIVE invariant impossible to break even if there is a bug in the app. The required set can't change at runtime because categories are read-only, so the counters can't go stale. *README: note this caveat for when a category admin is added.*
+
+### Required semantics
+
+- A **DRAFT** may be saved with required fields empty. The form marks them "wymagane do publikacji", and that is what drives the 7/9 completeness.
+- **ACTIVE** requires everything.
+- Type and format validation always applies: number format, a dictionary entry must belong to its attribute, a single-valued attribute can't hold multiple values, the EAN checksum, and so on.
+
+## Backend design (`backend/`, package by feature)
+
+```
+pl.<pkg>.catalog
+  category/    CategoryTree (cache), CategoryController
+  attribute/   Attribute, AttributeController, effective-attribute resolution
+  dictionary/  DictionaryService (search, add-with-dedupe), controller
+  product/     Product (JPA aggregate), ProductService, ProductValidator,
+               CompletenessCalculator, ProductQueryRepository (JdbcClient, dynamic SQL),
+               ProductController
+  bulk/        BulkJobService (submit + snapshot), BulkJobWorker (@Scheduled,
+               SKIP LOCKED), BulkChunkProcessor, BulkJobController
+  seed/        DataSeeder (ApplicationRunner, COPY via PgConnection.getCopyAPI), distributions
+  common/      ProblemDetail error handling (RFC 7807 + field errors), ETag utils
+```
+
+### API (all under `/api`)
+
+**Catalog**
+
+- `GET /categories/tree`
+- `GET /categories/{id}/attributes`: the effective attributes, each with `required`, `inheritedFrom`, and type metadata
+- `GET /attributes?type=DICTIONARY`: used by the attribute pickers for filtering and bulk change
+- `GET /attributes/{id}/dictionary-entries?q=&limit=20`: trigram/prefix search, so a 50k-entry dictionary is never sent to the client
+- `POST /attributes/{id}/dictionary-entries {value}`:
+  - `201` when a new entry is created,
+  - `200` with the existing entry when the normalized value is already there (idempotent, which is good UX),
+  - a race on the unique index is caught and resolved the same way.
+
+**Products**
+
+- `GET /products?q=&categoryId=&status=&attrId=&entryId=&sort=updatedAt,desc&page=0&size=50`
+  - Returns `{items, page, size, total}`.
+  - **Search:** if `q` is 8–13 digits, match the EAN by exact match or prefix. Otherwise run `name ILIKE %q%`, served by the trigram index.
+  - **Category filter:** `category_id = ANY(:subtreeIds)`, with the subtree ids taken from `CategoryTree`.
+  - **Dictionary filter:** `EXISTS (SELECT 1 FROM product_attribute_value WHERE dictionary_entry_id = :entryId AND product_id = p.id)`.
+  - **Pagination:** offset, with sort keys of name or `updated_at` plus `id` as a tie-breaker. Offset was chosen because the brief wants page navigation and shareable links. *README: mention keyset pagination and an estimated count as next steps.*
+  - The category path in each row comes from the cache, not from SQL.
+- `GET /products/{id}` returns the product with an `ETag` header holding the version.
+- `POST /products`
+- `PUT /products/{id}`
+  - Requires `If-Match`. Returns `409` with the current server state if the version is stale.
+  - The PUT is a full replace: name, ean, categoryId, status, and `attributes: [{attributeId, values: [...]}]`.
+  - When the category changes, values of attributes the new category doesn't define are deleted.
+  - Completeness is recomputed, and setting ACTIVE when incomplete returns `422` with field errors.
+
+**Bulk jobs**
+
+- `POST /bulk-jobs`
+  - Body: `{selection: {type: IDS, ids} | {type: FILTER, filter}, attributeId, operation: SET|CLEAR, values}`
+  - The selection is resolved to `bulk_job_item` rows with a single `INSERT … SELECT`, which snapshots it so later edits don't move the set.
+  - Returns `202` with the job id.
+- `GET /bulk-jobs/{id}`: progress and counts.
+- `GET /bulk-jobs/{id}/items?status=SKIPPED&page=`: the report details.
+- `GET /bulk-jobs?limit=10`: recent jobs.
+
+### Bulk worker
+
+1. Every second, a `@Scheduled` poll picks a job with `FOR UPDATE SKIP LOCKED` (safe with multiple app instances).
+2. The job is processed in chunks of about 1,000 items, **each chunk in its own transaction**:
+   1. Lock the chunk's products with `SELECT … FOR UPDATE`.
+   2. Load their values.
+   3. Classify each product:
+      - attribute not defined for the product's category → `SKIPPED/NOT_APPLICABLE`,
+      - `CLEAR` on a required attribute of an ACTIVE product → `SKIPPED/WOULD_BREAK_ACTIVE`,
+      - value already equal → `UNCHANGED`,
+      - otherwise apply it and mark `UPDATED`.
+   4. For updated products: recompute completeness, bump `version` and set `updated_at`.
+3. Counters and the heartbeat are updated per chunk.
+4. On startup, `RUNNING` jobs with a stale heartbeat are resumed from their `PENDING` items. Operations are idempotent, so this is safe.
+
+Because bulk bumps `version`, anyone with that product's form open gets the conflict dialog on save. Form editing and bulk change use the same concurrency mechanism.
+
+## Frontend design (`frontend/`)
+
+**Routes.** Paths are in English and labels are in Polish.
+
+- `/products`: list
+- `/products/new`
+- `/products/$id`
+- `/jobs/$id`: bulk job report
+
+**List state lives in the URL.** TanStack Router `validateSearch` (zod schema) holds `q, category, status, attr, entry, sort, page, size`. This alone covers both "survives refresh" and "send a link to a colleague". Search input is debounced. TanStack Query uses `keepPreviousData` so paging doesn't flicker.
+
+**List screen.** Built with a Mantine table and contains:
+
+- a category tree-select (searchable),
+- a status segmented control,
+- a "filter by dictionary attribute" pair: attribute select, then an async entry autocomplete,
+- sortable column headers,
+- pagination,
+- a completeness badge (green when complete),
+- a `pl-PL` date column.
+
+**Selection.**
+
+- Row checkboxes, plus "select page".
+- A banner: "Zaznaczono 50 na tej stronie. **Zaznacz wszystkie 48 213 pasujące do filtrów**".
+- The selection mode is either `IDS` or `FILTER` (a snapshot of the current search params).
+
+**Bulk modal.**
+
+- Pick an attribute. If a category filter is set, that category's attributes are listed first.
+- Pick the operation: SET or CLEAR.
+- Enter the value, using the same field components as the product form.
+- Confirm, which shows the count.
+- Submitting navigates to `/jobs/$id`.
+
+**Job page.** Shows a progress bar (polling every second while running) and a final summary (updated, unchanged, skipped broken down by reason, failed). There is a paginated table of skipped products with links to them. Recent jobs are also reachable from the list header.
+
+**Product form.**
+
+- Rendered dynamically from `GET /categories/{id}/attributes`.
+- Field component by type:
+
+  | Type | Single-valued | Multi-valued |
+  |---|---|---|
+  | TEXT | `TextInput` | `TagsInput` |
+  | NUMBER | `NumberInput` | repeatable |
+  | BOOLEAN | `Switch`/`Checkbox` | n/a |
+  | DICTIONARY | async `Select` | `MultiSelect` |
+
+- Dictionary fields use server search and offer "+ Dodaj „xyz”" when there is no match. That option POSTs the value and selects it inline.
+- Inherited attributes are grouped by the category they come from.
+- **Completeness indicator:** the publish switch is disabled, with the missing fields listed in a tooltip, until the product is complete.
+- **Category change:** a confirm dialog lists the values that will be dropped.
+- **Validation:** client-side (Mantine `useForm` + zod) to give fast feedback. The server is the source of truth, and its `422` field errors are mapped back onto the fields.
+- **409 conflict:** a modal says "Produkt został zmieniony przez inną osobę" and offers:
+  - reload (discard my changes),
+  - view the differences (a field-level diff of my values against the server's),
+  - overwrite. This re-applies my values onto the new version, a deliberate user action.
+
+**Polish UI.**
+
+- All strings live in `src/i18n/pl.ts`, a plain typed object with no i18n library. *README: say why, and that react-i18next would be the next step if more languages are needed.*
+- Mantine `DatesProvider` with `dayjs/locale/pl`.
+- `Intl` formatting.
+
+## Data generator
+
+The `DataSeeder` runs when `product` is empty and `catalog.seed.enabled=true`. Sizes come from `catalog.seed.*` properties. Values come from a deterministic `Random(seed)`. Data is streamed as CSV into `COPY`.
+
+**Category tree.**
+
+- About 8 roots, with branching that decreases with depth, up to 6 levels and about 500 nodes.
+- Names come from Polish word lists, e.g. "Książki > Literatura > Kryminał > …".
+
+**Attributes.**
+
+- 300 in total. Type mix: about 40% text, 20% number, 10% boolean, 30% dictionary. About 15% are multi-valued.
+- Assignment: a few common attributes at the roots, more specific ones deeper. The effective set per leaf is about 15–30, with about 30–40% of them required.
+
+**Dictionaries.**
+
+- One large dictionary of about 50k entries (`wydawnictwo`/publisher).
+- Medium ones, e.g. brand with 2k entries.
+- Many small ones: colors, sizes, about 5–50 entries each.
+
+**Products.**
+
+- 200k products, mostly in leaf categories. Category popularity is Zipf-like, and so is dictionary value usage, so a few publishers dominate. This makes the filter performance test realistic.
+- About 65% ACTIVE (all required values filled) and 35% DRAFT (partially filled). On average about 20 values per product.
+- Multi-valued attributes get 1–3 values.
+- EANs are valid EAN-13 with Polish prefixes `590…`.
+- `updated_at` is spread over the past two years.
+
+**After loading.** Completeness counters are computed with one SQL statement, then `ANALYZE` runs. Target time: under about a minute. The seeder logs timings, which go into the README.
+
+## Repository layout
+
+```
+/README.md            final write-up (EN)
+/docs/PLAN.md         this plan
+/docs/AI_NOTES.md     running log of AI usage (where it helped / needed fixing) → feeds README section
+/docker-compose.yml   postgres + backend + frontend(nginx)
+/backend              Maven, Spring Boot, Dockerfile (multi-stage)
+/frontend             Vite, Dockerfile (build → nginx with /api proxy), vite dev proxy
+```
+
+## Implementation phases (each one is a group of meaningful commits; don't squash)
+
+0. **Skeleton**
+   - `git init`, `.gitignore`, `docs/PLAN.md`.
+   - Maven Spring Boot app with a health endpoint.
+   - Vite React TypeScript app with Mantine and the router.
+   - `docker-compose.yml` running end to end.
+1. **Schema and seeder**
+   - Flyway V1, the JPA entities, `CategoryTree`.
+   - `DataSeeder` with COPY.
+   - Check the volumes and timing.
+2. **Read side**
+   - Category and attribute endpoints, dictionary search.
+   - The product list query with all filters, sort and paging.
+   - Check the plans with `EXPLAIN ANALYZE` and add or adjust indexes.
+   - Frontend list screen with URL state and filters.
+3. **Write side**
+   - Product create and edit: validation, completeness, ACTIVE rule, category change, ETag/409.
+   - Inline dictionary add with dedupe.
+   - Frontend dynamic form and conflict dialog.
+4. **Bulk change**
+   - Job tables, submit with snapshot, worker, report endpoints.
+   - Frontend selection, bulk modal, job page.
+5. **Hardening and docs**
+   - Fill in missing tests, error handling, loading and empty states.
+   - Write the README sections: architecture and alternatives, simplifications and what's next, AI usage.
+
+**If time runs short, cut in this order:** the diff view in the conflict dialog (keep reload/overwrite), Playwright, the recent-jobs list, the polish on grouping inherited attributes.
+
+## Testing strategy
+
+**Backend unit tests**
+
+- `CompletenessCalculator`
+- `ProductValidator`: types, multi-value, dictionary ownership, ACTIVE rule
+- EAN checksum
+- dictionary normalization
+- `CategoryTree` effective attributes and subtree
+
+**Backend integration tests** (Testcontainers Postgres, small seed profile)
+
+- List filters: subtree, status, dictionary entry, name and EAN search, sorting, paging.
+- A stale `If-Match` returns `409`.
+- Category change drops values. An ACTIVE product moving into a category where it would be incomplete gets `422`.
+- Adding a dictionary duplicate (different case or spacing) returns the existing entry. A concurrent double insert ends with exactly one row.
+- Bulk job: SET updates all matching products. CLEAR of a required attribute skips ACTIVE products with `WOULD_BREAK_ACTIVE`. Non-applicable products are skipped. Counters add up.
+- The DB CHECK constraint rejects an incomplete ACTIVE product written by raw SQL.
+
+**Frontend** (Vitest + RTL)
+
+- The URL search schema and its parsing defaults.
+- Dynamic field rendering per attribute type.
+- The conflict dialog flow, using mocked fetch.
+- The inline "add dictionary value" flow.
+
+**Optional:** one Playwright smoke test (list → filter → edit → save) running against compose.
+
+## Verification (end to end)
+
+1. `docker compose up --build` on a clean machine. The seeder finishes and the log shows the counts: 200k products, about 4M values, about 50k-entry dictionary.
+2. Open `http://localhost:8080` (nginx). The list loads, and filters and sort change the URL. Refreshing or copying the URL into another browser shows the same view.
+3. **Performance:** list queries with each filter combination should respond in under about 300 ms. Measure in the browser devtools and with `EXPLAIN ANALYZE` on the hot queries; record the numbers in the README.
+4. Edit the same product in two tabs. The second save shows the conflict dialog.
+5. Add a new publisher from the form, then try adding it again with different casing. No duplicate is created.
+6. Filter down to about 40k products, choose "select all matching", and run SET on the publisher attribute. The progress bar moves and the report is shown. Then run CLEAR on a required attribute and confirm ACTIVE products are reported as skipped.
+7. `./mvnw verify` (backend, needs Docker for Testcontainers) and `npm test` (frontend) both pass.
