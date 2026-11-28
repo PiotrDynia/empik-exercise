@@ -12,6 +12,8 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 0 | ✗ → ✓ | npm 10 crashed (an arborist bug); instead of `--legacy-peer-deps` it checked that npm 11 works and that `npm ci` on npm 10 is fine. (L2) |
 | 0 | ✗ → ✓ | Its own plan recommended Colima; checking Homebrew showed no prebuilt binaries for Intel/Monterey, so it switched to Docker Desktop 4.41.2. It confirmed the version from the official release notes and update feed, not the forum comment that suggested it. (L1) |
 
+| 1 | ✓ | Spotted that Hibernate flushes inserts before deletes, which would break `UNIQUE(product, attribute, position)` on a "delete all and re-insert" of values; designed in-place updates by position instead, with tests. Took the Boot 4 / Testcontainers 2 artifact names from a generated Initializr project, not from memory. (L1) |
+
 ## Lessons
 
 - **L1:** The model's knowledge leans toward older, better-documented versions. Check facts against the real build or registry.

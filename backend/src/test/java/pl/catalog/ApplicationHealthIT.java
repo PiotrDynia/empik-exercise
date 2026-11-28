@@ -1,14 +1,13 @@
 package pl.catalog;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.web.client.RestClient;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class CatalogBackendApplicationTests {
+/** Context starts against real Postgres (Flyway migrates, Hibernate validates the mapping). */
+class ApplicationHealthIT extends AbstractIntegrationTest {
 
 	@LocalServerPort
 	int port;
@@ -22,5 +21,4 @@ class CatalogBackendApplicationTests {
 
 		assertThat(body).contains("\"status\":\"UP\"");
 	}
-
 }

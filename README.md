@@ -38,6 +38,7 @@ cd frontend && npm ci && npm run dev
 ## Tests
 
 ```bash
-cd backend && ./mvnw verify      # integration tests need a running Docker (Testcontainers)
+cd backend && ./mvnw test        # unit tests only
+cd backend && ./mvnw verify      # + integration tests (*IT), need a running Docker (Testcontainers)
 cd frontend && npm test          # also: npm run lint, npm run typecheck
 ```

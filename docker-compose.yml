@@ -20,6 +20,8 @@ services:
 
   backend:
     build: ./backend
+    environment:
+      DB_HOST: postgres
     depends_on:
       postgres:
         condition: service_healthy

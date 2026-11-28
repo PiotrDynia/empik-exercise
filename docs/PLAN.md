@@ -43,6 +43,16 @@ The reviewers care about the *reasons* behind decisions, a clean commit history,
 
 ## Domain model and schema (Flyway `V1__init.sql`)
 
+> **Where the implementation differs** (phase 1, step 1). The source of truth is `backend/src/main/resources/db/migration/V1__catalog_schema.sql`.
+> - **`category` has no `depth` or `path` columns.** `CategoryTree` computes both in memory and nothing in SQL needs them; subtree filtering uses `category_id = ANY(:ids)`. Sibling names are unique, roots included, via `UNIQUE NULLS NOT DISTINCT`.
+> - **The bulk tables (`bulk_job`, `bulk_job_item`) come in their own migration in phase 4.** V1 holds only the catalog and product tables.
+> - **`product_attribute_value` has a composite foreign key** `(dictionary_entry_id, attribute_id) → dictionary_entry(id, attribute_id)`, so the DB rejects a dictionary entry stored under the wrong attribute. Its `UNIQUE(product_id, attribute_id, position)` also serves lookups by product, so there's no separate `(product_id)` index.
+> - **`product.name` uses the `pl-x-icu` collation**, so sorting by name follows Polish alphabetical order.
+> - **The `(status)` index is deferred to phase 2.** Indexes are added there based on `EXPLAIN ANALYZE`.
+> - **IDs for `product` and `product_attribute_value` come from sequences with `INCREMENT BY 50`**, matching Hibernate's pooled `allocationSize`, which allows JDBC batch inserts. Raw SQL inserts (seeder, bulk jobs) can mix safely with Hibernate. The other tables use identity columns.
+> - **JPA maps only the product aggregate (`Product`, `ProductAttributeValue`).** Categories, attributes and dictionaries are read with `JdbcClient`, and the product refers to its category by id.
+> - **Tests:** `./mvnw test` runs the unit tests; `./mvnw verify` also runs the `*IT` classes against Testcontainers, sharing one context and one Postgres container.
+
 ### `category`
 
 Columns:
