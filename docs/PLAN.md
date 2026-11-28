@@ -442,7 +442,13 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - `ProductFilter` → `ProductFilterSql` builds the WHERE clause with bind parameters only; the bulk change "all matching filters" (phase 4) will reuse it.
      - An unknown category gives 400 `UNKNOWN_CATEGORY`; a bad sort gives 400 `INVALID_SORT`.
      - Baseline on 200k products, measured end to end with `curl` after warm-up: most combinations take 10–45 ms. Outliers: a 2-character name search (`q=la`) takes 178 ms because trigrams need 3+ characters, and a deep page (`page=3000`) takes 152 ms because of the offset. Both go to the next step.
-   - Check the plans with `EXPLAIN ANALYZE` and add or adjust indexes.
+   - Check the plans with `EXPLAIN ANALYZE` and add or adjust indexes. ✅ (`scripts/explain-list.sql`)
+     - **Page queries were already fast** (under 5 ms): sorting walks the `(updated_at, id)` / `(name, id)` indexes. Selective filters (small category, rare or medium publisher, trigram plus category) start from their own index and sort a few rows; the planner's statistics are good.
+     - **No `(status)` index:** the planner walks the sort index and filters (0.5 ms). With 35/65% selectivity an index wouldn't help, so the deferred status index is dropped.
+     - **Fix 1, `V2__ean_c_collation.sql`:** `ean` now uses `COLLATE "C"`, so the existing unique index also serves prefix `LIKE` (15 ms → 0.1 ms). Without `ANALYZE` right after the change, the reset statistics produced a bad plan (160 ms), so the migration runs it.
+     - **Fix 2, deferred join for paging:** find the page's ids with an index-only scan, then fetch the 50 rows. Deep page 118 → 25 ms in the DB; API 152 → 39 ms.
+     - **Count queries dominate:** 5–26 ms. A 2-character name search (`q=la`) needs a parallel sequential scan for the count (129 ms; trigrams need 3+ characters). Decision: the UI starts name search at 3+ characters, while the API still accepts shorter queries. Next steps for the README: a capped or estimated count ("10 000+"), and keyset pagination for very deep pages.
+     - **API after the changes** (best of 3): 8–40 ms for every scenario except the 2-character search (128 ms).
    - Frontend list screen with URL state and filters.
 3. **Write side**
    - Product create and edit: validation, completeness, ACTIVE rule, category change, ETag/409.

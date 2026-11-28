@@ -31,7 +31,14 @@ class ProductQueryRepository {
 		this.jdbc = jdbc;
 	}
 
-	/** Offset pagination: page N is addressable directly, which the UI and shareable links need. */
+	/**
+	 * Offset pagination: page N is addressable directly, which the UI and shareable links need.
+	 *
+	 * <p>"Deferred join": the inner query finds the page's ids, which for the sort indexes
+	 * (updated_at, id) / (name, id) is an index-only scan; only then are the 50 full rows fetched.
+	 * Selecting all columns directly would read every skipped row from the table: on page 3000
+	 * that is 150k heap fetches (measured 118 ms vs 25 ms). First pages are unaffected.
+	 */
 	@Transactional(readOnly = true) // rows and total from one snapshot
 	public Page find(ProductFilter filter, ProductSort sort, int page, int size, CategoryTree tree) {
 		ProductFilterSql.Where where = ProductFilterSql.build(filter, tree);
@@ -39,9 +46,11 @@ class ProductQueryRepository {
 		List<ProductListRow> rows = jdbc.sql("""
 				SELECT p.id, p.name, p.ean, p.category_id, p.status, p.required_filled, p.required_total, p.updated_at
 				FROM product p
-				WHERE %s
-				ORDER BY %s
-				LIMIT :limit OFFSET :offset""".formatted(where.sql(), sort.orderBy()))
+				JOIN (SELECT p.id FROM product p
+				      WHERE %1$s
+				      ORDER BY %2$s
+				      LIMIT :limit OFFSET :offset) page ON page.id = p.id
+				ORDER BY %2$s""".formatted(where.sql(), sort.orderBy()))
 				.params(where.params())
 				.param("limit", size)
 				.param("offset", (long) page * size)

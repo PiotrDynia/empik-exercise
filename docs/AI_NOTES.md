@@ -13,9 +13,11 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 0 | ✗ → ✓ | Its own plan recommended Colima; checking Homebrew showed no prebuilt binaries for Intel/Monterey, so it switched to Docker Desktop 4.41.2. It confirmed the version from the official release notes and update feed, not the forum comment that suggested it. (L1) |
 | 1 | ✓ | Spotted that Hibernate flushes inserts before deletes, which would break `UNIQUE(product, attribute, position)` on a "delete all and re-insert" of values; designed in-place updates by position instead, with tests. Took the Boot 4 / Testcontainers 2 artifact names from a generated Initializr project, not from memory. (L1) |
 | 1 | ✓ | Measured the seed before optimizing (141 s, 123 s of it values), then suspended the indexes and foreign keys during `COPY`, reading their definitions from the Postgres catalog instead of copying them from the migration. Result: 37 s, with a test that the schema is restored identically. |
+| 2 | ✗ → ✓ | Its `EXPLAIN` script selected only `id`, which allows an index-only scan, while the app selects all list columns, so a deep page looked like 31 ms instead of 118 ms. The gap between API and DB timings exposed it; the fix was a deferred join (152 → 39 ms via the API). It also tried a collation change without `ANALYZE` and got a worse plan (160 ms), so the migration now runs `ANALYZE`. (L4) |
 
 ## Lessons
 
 - **L1:** The model's knowledge leans toward older, better-documented versions. Check facts against the real build or registry.
 - **L2:** Don't accept fixes that silence warnings; find the actual cause.
 - **L3:** Let the AI lay out decisions and trade-offs; make the decisions yourself, in small reviewed steps.
+- **L4:** Benchmark the exact query the app runs, and compare against end-to-end timings: a simplified query can hide the real cost.
