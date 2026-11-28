@@ -27,7 +27,7 @@ The reviewers care about the *reasons* behind decisions, a clean commit history,
 
 | Area | Decision |
 |---|---|
-| Backend | Java 21, Spring Boot 3.x, Maven |
+| Backend | Java 21, Spring Boot 4.1 (3.x is past OSS support; 4.2.0 was too fresh), Maven via wrapper (`./mvnw`) |
 | DB | PostgreSQL 16+, Flyway migrations, `pg_trgm` extension |
 | Attribute storage | EAV with typed columns: one row per value |
 | Data access | JPA/Hibernate for product aggregate writes (`@Version`). `JdbcClient` and plain SQL for the list query, bulk updates and COPY seeding. |
@@ -347,6 +347,57 @@ The `DataSeeder` runs when `product` is empty and `catalog.seed.enabled=true`. S
 
 **After loading.** Completeness counters are computed with one SQL statement, then `ANALYZE` runs. Target time: under about a minute. The seeder logs timings, which go into the README.
 
+## Local environment and prerequisites
+
+**What the dev machine has** (checked 2026-11-28):
+
+- macOS 12.7.6 (Monterey) on Intel x86_64 (Haswell i7), 16 GB RAM, about 30 GB free disk
+- Java 21
+- Node 20.18
+- Homebrew
+
+Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
+
+**Docker isn't installed yet.** It's needed for:
+
+- `docker compose up` (the deliverable),
+- Testcontainers integration tests (phases 1–5).
+
+**Why Monterey makes this awkward:** current Docker Desktop releases support only the three latest macOS majors, which leaves Monterey out. Homebrew treats Monterey as unsupported, so some formulas may build from source instead of installing prebuilt binaries.
+
+**Plan (recommended first, then fallbacks):**
+
+1. **Colima + Docker CLI + Compose plugin, via Homebrew** (recommended).
+   - Free, CLI-only, no license questions, low overhead.
+   - Install:
+     ```
+     brew install colima docker docker-compose
+     ```
+   - Register Compose as a CLI plugin: add `"cliPluginsExtraDirs": ["$(brew --prefix)/lib/docker/cli-plugins"]` to `~/.docker/config.json`.
+   - Start the VM: `colima start --cpu 4 --memory 6 --disk 40`.
+     - 6 GB is enough for Postgres with about 4M value rows, plus the JVM and nginx.
+   - **Risk:** QEMU or Lima may need to build from source on Monterey, which could take a long time. If it fails, use option 2.
+   - **Testcontainers with Colima** needs these environment variables, for example in `~/.zshrc` or `~/.bash_profile`:
+     ```
+     export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
+     export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+     ```
+2. **The last Docker Desktop release that still supports macOS 12.**
+   - A GUI installer that works on its own. The engine is older, but Compose v2 and Testcontainers work with it.
+   - We need to look up the exact version in Docker's release notes (system requirements per release) before downloading.
+3. **No Docker, as a last resort.**
+   - Install Postgres natively (`brew install postgresql@17`) and run the backend and Vite locally.
+   - Integration tests would point at a local test database instead of Testcontainers.
+   - Explain in the README. The deliverable stays `docker compose up`, since reviewers will have Docker.
+
+**Done when:**
+
+- `docker run --rm hello-world` works.
+- `docker compose version` prints v2.
+- A one-off `docker run --rm -e POSTGRES_PASSWORD=x postgres:17` starts.
+
+**When:** before the `docker-compose.yml` step of phase 0.
+
 ## Repository layout
 
 ```
@@ -364,6 +415,7 @@ The `DataSeeder` runs when `product` is empty and `catalog.seed.enabled=true`. S
    - `git init`, `.gitignore`, `docs/PLAN.md`.
    - Maven Spring Boot app with a health endpoint.
    - Vite React TypeScript app with Mantine and the router.
+   - Install Docker (see "Local environment and prerequisites").
    - `docker-compose.yml` running end to end.
 1. **Schema and seeder**
    - Flyway V1, the JPA entities, `CategoryTree`.
