@@ -54,7 +54,7 @@ describe('product list', () => {
     expect(table.getByText('Atlas świata')).toBeInTheDocument()
     expect(table.getAllByText('Książki > Literatura')).toHaveLength(2)
     expect(table.getByText('Aktywny')).toBeInTheDocument()
-    expect(table.getByText('Szkic')).toBeInTheDocument()
+    expect(table.getByText('Draft')).toBeInTheDocument()
     expect(table.getByText('7/9')).toBeInTheDocument()
     expect(screen.getByText('Znaleziono 2 produkty')).toBeInTheDocument()
   })
@@ -93,7 +93,7 @@ describe('product list', () => {
     const router = renderApp('/products?page=3')
     await screen.findByText('Lalka')
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Szkic' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Draft' }))
 
     await waitFor(() => expect(router.state.location.searchStr).toBe('?status=DRAFT'))
   })

@@ -16,7 +16,7 @@ export const pl = {
     down: 'API niedostępne',
   },
   status: {
-    DRAFT: 'Szkic',
+    DRAFT: 'Draft',
     ACTIVE: 'Aktywny',
   },
   products: {
