@@ -1,0 +1,98 @@
+import { Alert, Button, Center, Group, Loader, Pagination, Select, Stack, Text, Title } from '@mantine/core'
+import { getRouteApi } from '@tanstack/react-router'
+import { useProducts } from '../../api/products'
+import { pl } from '../../i18n/pl'
+import { formatNumber, pluralize } from '../../lib/format'
+import { nextSort, PAGE_SIZES, toApiParams } from './listSearch'
+import { ProductFilters } from './ProductFilters'
+import { ProductTable } from './ProductTable'
+
+const route = getRouteApi('/products')
+
+export function ProductListPage() {
+  const search = route.useSearch()
+  const navigate = route.useNavigate()
+  const products = useProducts(toApiParams(search))
+  const data = products.data
+
+  return (
+    <Stack>
+      <Group justify="space-between" align="baseline">
+        <Title order={2}>{pl.products.title}</Title>
+        {data && (
+          <Text c="dimmed">
+            {pl.products.foundPrefix} {formatNumber(data.total)} {pluralize(data.total, pl.products.found)}
+          </Text>
+        )}
+      </Group>
+
+      <ProductFilters />
+
+      {products.isError && !data && (
+        <Alert color="red" title={pl.products.loadError}>
+          <Button variant="light" color="red" onClick={() => products.refetch()}>
+            {pl.products.retry}
+          </Button>
+        </Alert>
+      )}
+
+      {products.isPending && (
+        <Center py="xl">
+          <Loader />
+        </Center>
+      )}
+
+      {data && data.items.length > 0 && (
+        <ProductTable
+          items={data.items}
+          sort={search.sort}
+          onSort={(field) => navigate({ search: (prev) => ({ ...prev, sort: nextSort(prev.sort, field), page: 1 }) })}
+          stale={products.isPlaceholderData}
+        />
+      )}
+
+      {data && data.items.length === 0 && (
+        <Center py="xl">
+          {data.total > 0 ? (
+            // e.g. an old link to page 40 after the data shrank
+            <Stack align="center" gap="xs">
+              <Text c="dimmed">{pl.products.pageOutOfRange}</Text>
+              <Button variant="light" onClick={() => navigate({ search: (prev) => ({ ...prev, page: 1 }) })}>
+                {pl.products.goToFirstPage}
+              </Button>
+            </Stack>
+          ) : (
+            <Text c="dimmed">{pl.products.empty}</Text>
+          )}
+        </Center>
+      )}
+
+      {data && data.total > 0 && (
+        <Group justify="space-between">
+          <Pagination
+            total={data.totalPages}
+            value={search.page}
+            onChange={(page) => navigate({ search: (prev) => ({ ...prev, page }) })}
+            siblings={1}
+            boundaries={1}
+          />
+          <Group gap="xs">
+            <Text size="sm" c="dimmed">
+              {pl.products.pageSize}
+            </Text>
+            <Select
+              aria-label={pl.products.pageSize}
+              data={PAGE_SIZES.map(String)}
+              value={String(search.size)}
+              onChange={(value) =>
+                value && navigate({ search: (prev) => ({ ...prev, size: Number(value) as 25 | 50 | 100, page: 1 }) })
+              }
+              allowDeselect={false}
+              w={80}
+            />
+          </Group>
+        </Group>
+      )}
+    </Stack>
+  )
+}

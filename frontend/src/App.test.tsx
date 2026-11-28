@@ -1,27 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import { RouterProvider, createMemoryHistory } from '@tanstack/react-router'
-import { AppProviders } from './AppProviders'
-import { createQueryClient } from './queryClient'
-import { createAppRouter } from './router'
+import { screen } from '@testing-library/react'
+import { mockApi } from './test/mockApi'
+import { renderApp } from './test/renderApp'
 
-function renderAt(path: string) {
-  const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }))
-  render(
-    <AppProviders queryClient={createQueryClient()}>
-      <RouterProvider router={router} />
-    </AppProviders>,
-  )
-  return router
+const emptyCatalog = {
+  '/api/products': () => ({ items: [], page: 0, size: 50, total: 0, totalPages: 0 }),
+  '/api/categories/tree': () => [],
+  '/api/attributes': () => [],
 }
 
 describe('app shell', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('redirects / to the product list and shows backend health', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'UP' }))))
+    mockApi({ ...emptyCatalog, '/actuator/health': () => ({ status: 'UP' }) })
 
-    const router = renderAt('/')
+    const router = renderApp('/')
 
     expect(await screen.findByRole('heading', { name: 'Produkty' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/products')
@@ -29,17 +23,17 @@ describe('app shell', () => {
   })
 
   it('shows API as unavailable when the health check fails', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })))
+    mockApi({ ...emptyCatalog, '/actuator/health': () => new Response('', { status: 503 }) })
 
-    renderAt('/products')
+    renderApp('/products')
 
     expect(await screen.findByText('API niedostępne')).toBeInTheDocument()
   })
 
   it('renders a Polish not-found page for unknown paths', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'UP' }))))
+    mockApi({ '/actuator/health': () => ({ status: 'UP' }) })
 
-    renderAt('/nope')
+    renderApp('/nope')
 
     expect(await screen.findByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
   })

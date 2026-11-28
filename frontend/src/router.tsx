@@ -3,11 +3,13 @@ import {
   createRoute,
   createRouter,
   redirect,
+  stripSearchParams,
   type RouterHistory,
 } from '@tanstack/react-router'
 import { RootLayout } from './layout/RootLayout'
-import { ProductListPage } from './pages/ProductListPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { LIST_SEARCH_DEFAULTS, listSearchSchema } from './pages/products/listSearch'
+import { ProductListPage } from './pages/products/ProductListPage'
 
 /*
  * Code-based route tree. With only a handful of routes, this avoids the file-based
@@ -30,13 +32,34 @@ const indexRoute = createRoute({
 const productsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/products',
+  validateSearch: listSearchSchema,
+  // Defaults (first page, default sort/size) are left out of the URL: shorter, cleaner links.
+  search: { middlewares: [stripSearchParams(LIST_SEARCH_DEFAULTS)] },
   component: ProductListPage,
 })
 
 const routeTree = rootRoute.addChildren([indexRoute, productsRoute])
 
+/**
+ * Flat query strings (`?q=lampa&category=12&page=2`) instead of the router's default JSON-encoded
+ * values: readable, shareable links, and an EAN like 0012345678905 stays a string (no number
+ * parsing). Types are restored by each route's zod schema.
+ */
+function parseSearch(searchStr: string): Record<string, string> {
+  return Object.fromEntries(new URLSearchParams(searchStr))
+}
+
+function stringifySearch(search: Record<string, unknown>): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(search)) {
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value))
+  }
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
+
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, history, defaultPreload: 'intent' })
+  return createRouter({ routeTree, history, defaultPreload: 'intent', parseSearch, stringifySearch })
 }
 
 declare module '@tanstack/react-router' {

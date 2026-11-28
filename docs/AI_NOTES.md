@@ -14,6 +14,7 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 1 | ✓ | Spotted that Hibernate flushes inserts before deletes, which would break `UNIQUE(product, attribute, position)` on a "delete all and re-insert" of values; designed in-place updates by position instead, with tests. Took the Boot 4 / Testcontainers 2 artifact names from a generated Initializr project, not from memory. (L1) |
 | 1 | ✓ | Measured the seed before optimizing (141 s, 123 s of it values), then suspended the indexes and foreign keys during `COPY`, reading their definitions from the Postgres catalog instead of copying them from the migration. Result: 37 s, with a test that the schema is restored identically. |
 | 2 | ✗ → ✓ | Its `EXPLAIN` script selected only `id`, which allows an index-only scan, while the app selects all list columns, so a deep page looked like 31 ms instead of 118 ms. The gap between API and DB timings exposed it; the fix was a deferred join (152 → 39 ms via the API). It also tried a collation change without `ANALYZE` and got a worse plan (160 ms), so the migration now runs `ANALYZE`. (L4) |
+| 2 | ✓ | Spotted that TanStack Router's default JSON search parsing would turn an EAN query like `0012…` into a number (losing leading zeros) and quote strings in shared links; replaced it with flat `URLSearchParams` and let the zod schema restore the types. |
 
 ## Lessons
 

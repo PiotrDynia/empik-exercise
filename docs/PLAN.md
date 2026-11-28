@@ -430,7 +430,7 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
    - Flyway V1, the JPA entities, `CategoryTree`.
    - `DataSeeder` with COPY.
    - Check the volumes and timing.
-2. **Read side**
+2. **Read side** ✅ (done 2026-11-28)
    - Category and attribute endpoints, dictionary search. ✅
      - Also `GET /api/dictionary-entries/{id}`, for showing the label of a filter restored from the URL.
      - Errors are RFC 7807 problem details with a `code` property (`NOT_FOUND`, `NOT_A_DICTIONARY_ATTRIBUTE`) for Polish messages in the UI.
@@ -449,7 +449,16 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - **Fix 2, deferred join for paging:** find the page's ids with an index-only scan, then fetch the 50 rows. Deep page 118 → 25 ms in the DB; API 152 → 39 ms.
      - **Count queries dominate:** 5–26 ms. A 2-character name search (`q=la`) needs a parallel sequential scan for the count (129 ms; trigrams need 3+ characters). Decision: the UI starts name search at 3+ characters, while the API still accepts shorter queries. Next steps for the README: a capped or estimated count ("10 000+"), and keyset pagination for very deep pages.
      - **API after the changes** (best of 3): 8–40 ms for every scenario except the 2-character search (128 ms).
-   - Frontend list screen with URL state and filters.
+   - Frontend list screen with URL state and filters. ✅
+     - **URL handling:** the route's zod schema (`listSearch.ts`) types every value and falls back to a default for anything invalid, so a broken link still loads. `stripSearchParams` leaves defaults out of the URL. The router uses flat `URLSearchParams` parsing instead of its default JSON parsing, which would turn `?q=0012…` into a number and wrap strings in quotes.
+     - **Search box:** debounced (300 ms). Only 3+ characters or an EAN (8–13 digits) reach the URL; shorter input shows a hint. Changes coming from the URL, such as the back button or "clear filters", update the field without overwriting what the user is typing.
+     - **Filters:**
+       - category: a searchable `Select` showing full paths
+       - status: a `SegmentedControl`
+       - dictionary filter: an attribute `Select`, then server-side autocomplete; the selected value's label is fetched by id when restored from a link, and its attribute is inferred when the link has only `entry`
+       - any filter change resets to page 1
+     - **Table and paging:** sortable column headers (`aria-sort`), a completeness badge, `pl-PL` dates, a total with Polish plural forms (`Intl.PluralRules`), Mantine `Pagination` plus a page-size picker, and `keepPreviousData` so the old rows stay dimmed while the next page loads. Also: an empty state, a "page out of range" state with a link to page 1, and an error with retry.
+     - **Tests:** schema parsing and fallbacks, API parameter mapping, sort toggling, plural forms, and a list page test with a URL-routing `fetch` mock (URL → request, URL → restored controls, sorting, filter → page 1, debounced search).
 3. **Write side**
    - Product create and edit: validation, completeness, ACTIVE rule, category change, ETag/409.
    - Inline dictionary add with dedupe.
