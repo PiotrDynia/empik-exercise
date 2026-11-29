@@ -1,7 +1,8 @@
-import { Button, Group, SegmentedControl, Select, Stack, Text } from '@mantine/core'
+import { Button, Group, SegmentedControl, Stack, Text } from '@mantine/core'
 import { getRouteApi } from '@tanstack/react-router'
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { useCategoryOptions } from '../../api/catalog'
+import { CategorySelect } from '../../components/CategorySelect'
 import type { ProductStatus } from '../../api/types'
 import { pl } from '../../i18n/pl'
 import { DictionaryFilter } from './DictionaryFilter'
@@ -24,11 +25,6 @@ export function ProductFilters() {
   )
   const onSearch = useCallback((q: string | undefined) => update({ q }), [update])
 
-  const categoryOptions = useMemo(
-    () => categories.options.map((c) => ({ value: String(c.id), label: c.path })),
-    [categories.options],
-  )
-
   const hasFilters =
     search.q !== undefined || search.category !== undefined || search.status !== undefined || search.entry !== undefined
 
@@ -36,16 +32,13 @@ export function ProductFilters() {
     <Stack gap="xs">
       <Group align="flex-end" gap="sm" wrap="wrap">
         <SearchBox value={search.q} onSearch={onSearch} />
-        <Select
+        <CategorySelect
           label={pl.filters.category}
           placeholder={pl.filters.categoryPlaceholder}
-          data={categoryOptions}
+          categories={categories.options}
           value={search.category !== undefined ? String(search.category) : null}
           onChange={(value) => update({ category: value ? Number(value) : undefined })}
-          searchable
           clearable
-          limit={100}
-          maxDropdownHeight={360}
           nothingFoundMessage={pl.filters.nothingFound}
           w={320}
         />

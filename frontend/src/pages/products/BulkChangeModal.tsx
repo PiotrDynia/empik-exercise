@@ -101,7 +101,7 @@ export function BulkChangeModal({ selection, count, categoryId, onClose }: Props
             setErrors({})
           }}
           searchable
-          limit={100}
+          maxDropdownHeight={360}
           nothingFoundMessage={pl.filters.nothingFound}
           error={errors.attributeId}
           data-autofocus

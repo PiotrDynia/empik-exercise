@@ -195,6 +195,7 @@ Flyway owns the schema (`db/migration`); Hibernate only validates it.
 - **No form library:** the form's rules live in one pure module (`formModel.ts`): state, completeness, validation, request building and the conflict diff. It is unit-tested apart from the components.
 - **Polish text in a plain typed object** rather than react-i18next: there is one language. The object maps 1:1 onto i18next resources if a second one comes.
 - **Number fields** filter keystrokes and validate on blur, with a format hint, because attribute names alone ("Klasa 9") don't say what type a field takes.
+- **The category picker reads like the tree:** all ~500 categories in tree order, each shown by its own name indented by depth. Typing searches the full path, and matches show it ("kryminał" finds "Książki > Literatura > Kryminał"). The first version capped the list at 100 options, so most categories could only be found by typing. Alternatives I considered: a plain list of full paths (500 rows of "A > B > C > …" is hard to scan) and an expandable tree-select (the best fit, but Mantine has none, and building one with keyboard support and accessibility is half a day).
 
 ## Performance
 
@@ -230,7 +231,7 @@ The generator produces the brief's volumes with skewed, long-tailed distribution
 |---|---|
 | **Backend unit** (JUnit 5, 51) | category tree, EAN checksum, dictionary normalization, the product aggregate, the validator (types, multiplicity, dictionary ownership, the ACTIVE rule), the generators, ETags, the error handler |
 | **Backend integration** (55, real Postgres 17 via Testcontainers) | list filters and sorting, write API (validation, completeness, category change, 409/428, 8 concurrent saves), inline dictionary add (incl. 8 concurrent adds), bulk jobs (SET/CLEAR, skips, snapshot isolation, resuming a stale job, a failing product in a chunk), schema constraints, the seeder restoring indexes identically, error responses |
-| **Frontend** (Vitest + Testing Library, 72) | URL state parsing and fallbacks; the list against a mocked API; the form (inputs per type, save with If-Match, 422 mapping, both conflict choices, the category-change dialog, inline dictionary add, create flow, the unsaved-changes guard); number fields; bulk selection and the job page; API client failure modes |
+| **Frontend** (Vitest + Testing Library, 76) | URL state parsing and fallbacks; the list against a mocked API; the form (inputs per type, save with If-Match, 422 mapping, both conflict choices, the category-change dialog, inline dictionary add, create flow, the unsaved-changes guard); number fields; the category picker (every option reachable, tree order, path search); bulk selection and the job page; API client failure modes |
 
 Tests that commit (concurrency, bulk) empty the tables afterwards; the others roll back.
 
@@ -245,7 +246,15 @@ Tests that commit (concurrency, bulk) empty the tables afterwards; the others ro
 **Simplifications inside what's built:**
 - **Exact counts on every list query.** With broad filters the count dominates the response time. Deep pages still use `OFFSET`.
 - **Name search is case-insensitive but not accent-insensitive:** "lodz" doesn't find "Łódź".
+- **EAN search matches the start of the code only:**
+  - 13 digits: an exact match.
+  - 8–12 digits: "starts with".
+  - Fewer than 8 digits: treated as a name search, so it usually finds nothing.
+  - Digits from the middle or end of a code: no match.
+
+  A full scanned or pasted code, the main case, works. Searching by the last digits from a label doesn't, and since every generated EAN starts with `590`, a prefix search does little here.
 - **A save that changes nothing still increments the version**, so it can cause someone else a needless conflict.
+- **The category picker is an indented list, not an expandable tree.** With 500 categories you scroll or type; you can't collapse a branch. The bulk modal's attribute picker is a plain list of 300, not grouped by category.
 - **Bulk change takes one attribute per job,** has no cancel button, and keeps finished jobs forever. Ticked rows are capped at 10,000; larger sets go through "all matching the filters".
 - **The landing page downloads 218 kB of gzipped JavaScript.** Route-level code splitting moves the form and job pages out, but React, Mantine and the TanStack libraries are most of it and the list needs them. I judged that fine for an internal tool.
 
@@ -255,7 +264,9 @@ In the order I'd do them:
 
 1. **A Playwright smoke test against the compose stack** (list → filter → edit → save → bulk change), run in CI with the existing suites.
 2. **A capped or estimated count** ("10 000+") for broad filters, and keyset pagination behind "next" for very deep pages.
-3. **Accent-insensitive name search** with `unaccent` in an immutable wrapper function plus a trigram index on it.
+3. **Better search:**
+   - **Accent-insensitive names**, with `unaccent` in an immutable wrapper function and a trigram index on it.
+   - **EAN "contains":** a query of 4–12 digits matches EAN contains OR name contains, since generated names have numbers in them. A full 13-digit code stays an exact match. A full scan of `ean` costs about 15 ms on 200k rows, so I'd measure the OR with `EXPLAIN ANALYZE` before adding a trigram index on `ean`.
 4. **A category and attribute admin.** It needs cache invalidation across instances (e.g. Postgres `LISTEN/NOTIFY`) and, when the required set of a category changes, a background recompute of completeness for its products. That recompute could demote active products, which needs a product decision first.
 5. **Product images.**
    - Files go to object storage (S3, or MinIO in compose), not into Postgres. The browser uploads directly with a presigned URL, so files never pass through the backend.
@@ -263,6 +274,7 @@ In the order I'd do them:
    - Open product question: whether an ACTIVE product needs at least one image. If so, it becomes part of the completeness rule, enforced the same way as required attributes.
 6. **Faster bulk jobs:** a set-based SQL path for the simple cases (SET on a non-required attribute) that keeps the aggregate path for anything that touches required attributes. Also cancellation and retention for jobs.
 7. **Skip the version bump on no-op saves**, and an audit log of who changed what.
+8. **Better pickers for long lists:** an expandable category tree-select (a custom Mantine Combobox with keyboard navigation), and attributes in the bulk modal grouped into "this category's attributes" and "others" when a category filter is set.
 
 ## Working with AI
 
@@ -287,7 +299,7 @@ I built this with **Claude Code (Claude Opus 5.5)** in VS Code and kept a log of
 - **Outdated knowledge:** a Spring Boot version string that doesn't exist on Maven Central, and a Boot 3 API that moved in Boot 4. Its own plan recommended Colima for Docker, which turned out to have no build for my Intel Mac on macOS 12.
 - **Misleading benchmarks:** its first `EXPLAIN` script selected only `id`, which allowed an index-only scan and made a deep page look 4× faster than what the app actually ran. The gap between API timings and database timings exposed it.
 - **Language:** it translated too eagerly. "Szkic" for draft reads oddly to Polish users, so the UI says "Draft".
-- **Usability that tests don't see:** all tests were green, yet when I clicked through the form I typed text into a number field ("Klasa 9") and only found out on save. The fix (`NumberField`) came from my manual testing, not from the tests.
+- **Usability that tests don't see:** all tests were green, yet when I clicked through the form I typed text into a number field ("Klasa 9") and only found out on save. The fix (`NumberField`) came from my manual testing, not from the tests. Likewise, the category dropdown showed only 100 of 500 categories. The AI had added that cap as a performance precaution without measuring it, and test fixtures with a handful of categories never reached it.
 - **Too-long notes:** its first AI log entries were paragraphs. I asked for one line per moment, and the log stayed readable.
 
 **What I took from it**
@@ -297,3 +309,4 @@ I built this with **Claude Code (Claude Opus 5.5)** in VS Code and kept a log of
 4. Benchmark the exact query the app runs and compare with end-to-end timings: a simplified query can hide the real cost.
 5. Check translations by hand.
 6. Green tests don't mean a usable UI. Click through every screen yourself.
+7. Question any limit added "for performance": ask what was measured. Small test fixtures can't catch a cap that only bites at real volume.

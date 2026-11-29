@@ -8,7 +8,6 @@ import {
   Loader,
   Paper,
   SegmentedControl,
-  Select,
   SimpleGrid,
   Stack,
   Text,
@@ -21,6 +20,7 @@ import { useBlocker } from '@tanstack/react-router'
 import { useMemo, useRef, useState } from 'react'
 import { categoryAttributesQuery, useAttributes, useCategoryAttributes, useCategoryOptions } from '../../api/catalog'
 import { ApiError } from '../../api/client'
+import { CategorySelect } from '../../components/CategorySelect'
 import { createProduct, updateProduct } from '../../api/products'
 import type { EffectiveAttribute, FieldViolation, ProductDetails, ProductRequest } from '../../api/types'
 import { pl } from '../../i18n/pl'
@@ -94,10 +94,6 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
   const attributes = useMemo(() => categoryAttributes.data?.attributes ?? [], [categoryAttributes.data])
   const status = completeness(attributes, form.values)
 
-  const categoryOptions = useMemo(
-    () => categories.options.map((c) => ({ value: String(c.id), label: c.path })),
-    [categories.options],
-  )
   const categoryPath = (id: number | null) => categories.options.find((c) => c.id === id)?.path ?? ''
 
   function update(patch: Partial<FormState>, clearedField?: string) {
@@ -218,18 +214,16 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
               ff="monospace"
               onChange={(e) => update({ ean: e.currentTarget.value }, 'ean')}
             />
-            <Select
+            <CategorySelect
               label={pl.product.fields.category}
               withAsterisk
               placeholder={pl.product.categoryPlaceholder}
-              data={categoryOptions}
+              categories={categories.options}
               value={form.categoryId !== null ? String(form.categoryId) : null}
               onChange={(v) => void changeCategory(v ? Number(v) : null)}
-              searchable
               allowDeselect={false}
               nothingFoundMessage={pl.filters.nothingFound}
               error={errors.categoryId}
-              limit={100}
             />
             <Stack gap={4}>
               <Text size="sm" fw={500}>

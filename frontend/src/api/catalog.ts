@@ -21,13 +21,13 @@ export function useCategoryTree() {
   })
 }
 
-export type CategoryOption = { id: number; path: string; depth: number }
+export type CategoryOption = { id: number; name: string; path: string; depth: number }
 
 /** The tree flattened depth-first (parents before children), each with its full path. */
 export function flattenCategories(nodes: CategoryNode[], parentPath = '', depth = 1): CategoryOption[] {
   return nodes.flatMap((node) => {
     const path = parentPath ? `${parentPath} > ${node.name}` : node.name
-    return [{ id: node.id, path, depth }, ...flattenCategories(node.children, path, depth + 1)]
+    return [{ id: node.id, name: node.name, path, depth }, ...flattenCategories(node.children, path, depth + 1)]
   })
 }
 

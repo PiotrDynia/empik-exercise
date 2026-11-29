@@ -21,6 +21,8 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 4 | ✓ | Measured the bulk job on real volume instead of trusting the design: `EXPLAIN ANALYZE` showed per-row FK triggers taking 4 of the 5.9 s snapshot (now 0.9 s without them, with the reasoning in the migration), and a job of 54k non-applicable products took 20 s loading values it never needed (now 4.8 s). (L4) |
 | 5 | ✓ | Its error-handling audit found that React Query's default retries delayed "product not found" by several seconds, a bug no test caught because tests disable retries. Splitting the bundle cleared Vite's size warning, and it reported that the landing page shrank only 222 → 218 kB gzipped instead of presenting the split as a win. (L2) |
 
+| 5 | ✗ → ✓ | Clicking around, I found the category dropdowns showed only 100 of the 500 categories, with no hint the rest existed; the bulk attribute picker likewise showed 100 of 300. The AI had added `limit={100}` as an unmeasured performance precaution, and every test fixture had under 10 categories, so nothing caught it. It laid out four options; I picked a tree-ordered, indented list without the cap, which searches by full path. Its regression test uses 152 categories. While testing, it found that `findBy*` tests failed at random. Before touching anything, it reproduced the failures on the last commit in a separate worktree. The cause was the first lazy route load exceeding the 1 s wait. (L6, L7) |
+
 ## Lessons
 
 - **L1:** The model's knowledge leans toward older, better-documented versions. Check facts against the real build or registry.
@@ -29,3 +31,4 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 - **L4:** Benchmark the exact query the app runs, and compare against end-to-end timings: a simplified query can hide the real cost.
 - **L5:** Check how AI translates word, correct them by hand if needed.
 - **L6:** Green tests don't mean a usable UI. Click through every screen yourself; the AI tests what it specified, not what a user will misunderstand.
+- **L7:** Question any cap or limit the AI adds "for performance": ask what it measured. Tests with small fixtures can't catch a limit that only bites at real volume.

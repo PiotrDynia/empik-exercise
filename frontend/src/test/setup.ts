@@ -1,8 +1,12 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 
 afterEach(() => cleanup())
+
+// The first render in each file also loads the lazy route chunk; with test files running in parallel
+// that sometimes took over the default 1 s and made the first findBy* in a file fail at random.
+configure({ asyncUtilTimeout: 5000 })
 
 // jsdom lacks these browser APIs; Mantine components rely on them.
 Object.defineProperty(window, 'matchMedia', {
