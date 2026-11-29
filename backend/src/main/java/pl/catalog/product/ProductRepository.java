@@ -13,4 +13,8 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 	Optional<Product> findWithValuesById(long id);
 
 	Optional<Product> findByEan(String ean);
+
+	boolean existsByEan(String ean);
+
+	boolean existsByEanAndIdNot(String ean, long id);
 }

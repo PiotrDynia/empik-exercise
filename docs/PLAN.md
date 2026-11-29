@@ -460,7 +460,23 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - **Table and paging:** sortable column headers (`aria-sort`), a completeness badge, `pl-PL` dates, a total with Polish plural forms (`Intl.PluralRules`), Mantine `Pagination` plus a page-size picker, and `keepPreviousData` so the old rows stay dimmed while the next page loads. Also: an empty state, a "page out of range" state with a link to page 1, and an error with retry.
      - **Tests:** schema parsing and fallbacks, API parameter mapping, sort toggling, plural forms, and a list page test with a URL-routing `fetch` mock (URL → request, URL → restored controls, sorting, filter → page 1, debounced search).
 3. **Write side**
-   - Product create and edit: validation, completeness, ACTIVE rule, category change, ETag/409.
+   - Product create and edit: validation, completeness, ACTIVE rule, category change, ETag/409. ✅
+     - **Endpoints:** `GET /api/products/{id}` (body plus `ETag: "<version>"`), `POST /api/products` (201, `Location`, ETag), `PUT /api/products/{id}` (full replace, `If-Match` required).
+     - **Value format:** each attribute is `{attributeId, values: [...]}`, where values are strings, numbers, booleans or dictionary entry ids depending on the type. The response uses the same shape, so the form can send it back unchanged, plus `dictionaryEntries` with the labels it needs.
+     - **Errors** (all RFC 7807 with a `code`):
+       - 422 `VALIDATION_FAILED` returns every error at once as `errors: [{field, code, message}]`, where `field` is `name`, `ean`, `categoryId`, `status` or `attributes.<id>`.
+       - 409 `VERSION_CONFLICT` carries the current product in `current`.
+       - 428 `IF_MATCH_REQUIRED` when the header is missing.
+     - **Validation** (`ProductValidator`: pure, unit-tested):
+       - EAN-13 checksum and uniqueness. The pre-check is backed by the unique index, which catches a concurrent duplicate and also returns `EAN_TAKEN`.
+       - Values must have the attribute's type. Single-valued attributes take one value, duplicates are rejected, and numbers must fit `numeric(19,4)`. A dictionary entry must belong to the attribute. Blank text counts as "no value".
+       - Only attributes the category defines (own or inherited) are accepted.
+       - ACTIVE requires every required attribute. The error is reported on `status` and on each missing attribute.
+     - **Completeness** is recomputed on every save, in the same transaction.
+     - **Category change:** values the new category doesn't define are removed, because PUT is a full replace. Sending an attribute of the old category is a 422 (`NOT_IN_CATEGORY`) instead of being dropped silently, so the form, which shows the warning, decides what goes. An ACTIVE product moved to a category where it would be incomplete gets a 422.
+     - **Concurrency:** the version is checked after loading (409 with the current state). If a save commits between that check and our `UPDATE … WHERE version = ?`, Hibernate's optimistic lock catches it and returns the same 409. Tested with 8 concurrent PUTs on the same version: exactly one wins.
+     - **Known simplification:** a save that changes nothing still bumps the version.
+     - **Timing on 200k products** (warm, via `curl`): GET 18–34 ms, PUT 34–48 ms.
    - Inline dictionary add with dedupe.
    - Frontend dynamic form and conflict dialog.
 4. **Bulk change**

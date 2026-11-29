@@ -1,5 +1,6 @@
 package pl.catalog.dictionary;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -24,6 +25,16 @@ public class DictionaryRepository {
 	public Optional<DictionaryEntry> findById(long id) {
 		return jdbc.sql("SELECT id, attribute_id, value FROM dictionary_entry WHERE id = ?")
 				.param(id).query(MAPPER).optional();
+	}
+
+	/** Entries by id (unknown ids are skipped), e.g. labels for the values of one product. */
+	public List<DictionaryEntry> findByIds(Collection<Long> ids) {
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		return jdbc.sql("SELECT id, attribute_id, value FROM dictionary_entry WHERE id = ANY(?)")
+				.param(ids.stream().mapToLong(Long::longValue).toArray())
+				.query(MAPPER).list();
 	}
 
 	/**
