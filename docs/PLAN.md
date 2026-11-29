@@ -557,7 +557,7 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - The report table switches between skipped, errors, changed and unchanged, with links to the products, and refreshes as progress moves.
      - **`/jobs`:** the 20 most recent jobs with progress and status, refreshing while one runs. It is linked from the header as "Zmiany zbiorcze".
      - **Tests:** 53 frontend tests in total; typecheck and lint are clean. They cover selection logic, ticked rows → modal → POST with ids → job page, "all matching" → POST with filters, the selection clearing on filter change, and the job page polling from RUNNING to DONE with the report.
-5. **Hardening and docs**
+5. **Hardening and docs** ✅ (done 2026-11-29)
    - Fill in missing tests, error handling, loading and empty states. ✅
      - **Backend, `ApiExceptionHandler`:** replaces Boot's problem-details handler. Every error is RFC 7807 with a `code`:
        - bad path or parameter values and `@Min`/`@Max` violations → `INVALID_PARAMETER`, naming the parameter (`page: must be greater than or equal to 0`)
@@ -588,7 +588,7 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - multi-valued: a tag that isn't a number is refused with "„1,2,3” nie jest liczbą"
        - It stays a text input rather than `type="number"`, which handles the Polish "12,5" inconsistently across browsers.
        - 4 component tests; 72 frontend tests in total.
-   - Write the README sections: architecture and alternatives, simplifications and what's next, AI usage.
+   - Write the README sections: architecture and alternatives, simplifications and what's next, AI usage. ✅
 
 **If time runs short, cut in this order:** the diff view in the conflict dialog (keep reload/overwrite), Playwright, the recent-jobs list, the polish on grouping inherited attributes.
 
