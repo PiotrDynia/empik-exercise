@@ -1,5 +1,6 @@
 import { Badge, Group, Table, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import type { ProductListItem } from '../../api/types'
+import { AnchorLink } from '../../components/links'
 import { pl } from '../../i18n/pl'
 import { formatDateTime } from '../../lib/format'
 import type { Sort, SortField } from './listSearch'
@@ -37,7 +38,11 @@ export function ProductTable({ items, sort, onSort, stale }: Props) {
         <Table.Tbody>
           {items.map((p) => (
             <Table.Tr key={p.id}>
-              <Table.Td>{p.name}</Table.Td>
+              <Table.Td>
+                <AnchorLink to="/products/$productId" params={{ productId: p.id }} size="sm">
+                  {p.name}
+                </AnchorLink>
+              </Table.Td>
               <Table.Td ff="monospace">{p.ean}</Table.Td>
               <Table.Td>
                 <Text size="sm" c="dimmed">

@@ -1,7 +1,14 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { apiGet } from './client'
-import type { AttributeSummary, AttributeType, CategoryNode, DictionaryEntry, DictionarySearchResponse } from './types'
+import { apiGet, apiSend } from './client'
+import type {
+  AttributeSummary,
+  AttributeType,
+  CategoryAttributes,
+  CategoryNode,
+  DictionaryEntry,
+  DictionarySearchResponse,
+} from './types'
 
 /** Categories and attributes are read-only at runtime: fetch once per session. */
 const STATIC = { staleTime: Infinity, gcTime: Infinity } as const
@@ -58,4 +65,24 @@ export function useDictionaryEntry(id: number | undefined) {
     enabled: id !== undefined,
     staleTime: Infinity,
   })
+}
+
+export function categoryAttributesQuery(categoryId: number) {
+  return {
+    queryKey: ['categories', categoryId, 'attributes'],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      apiGet<CategoryAttributes>(`/api/categories/${categoryId}/attributes`, undefined, signal),
+    ...STATIC,
+  }
+}
+
+/** The attributes a product of the category has (own and inherited), for the dynamic form. */
+export function useCategoryAttributes(categoryId: number | null) {
+  return useQuery({ ...categoryAttributesQuery(categoryId ?? 0), enabled: categoryId !== null })
+}
+
+/** Adds a dictionary value; returns the existing entry when it differs only in case or spacing. */
+export async function addDictionaryEntry(attributeId: number, value: string) {
+  const { data, status } = await apiSend<DictionaryEntry>('POST', `/api/attributes/${attributeId}/dictionary-entries`, { value })
+  return { entry: data, created: status === 201 }
 }

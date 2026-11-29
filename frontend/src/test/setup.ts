@@ -28,3 +28,6 @@ window.ResizeObserver = ResizeObserverStub
 
 // The router restores scroll position on navigation.
 window.scrollTo = () => {}
+
+// Mantine's Combobox scrolls the highlighted option into view.
+Element.prototype.scrollIntoView = () => {}

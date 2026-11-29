@@ -6,9 +6,16 @@ const theme = createTheme({
   primaryColor: 'indigo',
 })
 
-export function AppProviders({ queryClient, children }: { queryClient: QueryClient; children: ReactNode }) {
+type Props = {
+  queryClient: QueryClient
+  children: ReactNode
+  /** 'test' turns off Mantine's transitions and portals, so dropdowns are immediately visible in jsdom. */
+  env?: 'default' | 'test'
+}
+
+export function AppProviders({ queryClient, children, env }: Props) {
   return (
-    <MantineProvider theme={theme}>
+    <MantineProvider theme={theme} env={env}>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </MantineProvider>
   )

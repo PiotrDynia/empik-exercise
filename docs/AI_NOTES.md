@@ -16,6 +16,7 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 2 | ✗ → ✓ | Its `EXPLAIN` script selected only `id`, which allows an index-only scan, while the app selects all list columns, so a deep page looked like 31 ms instead of 118 ms. The gap between API and DB timings exposed it; the fix was a deferred join (152 → 39 ms via the API). It also tried a collation change without `ANALYZE` and got a worse plan (160 ms), so the migration now runs `ANALYZE`. (L4) |
 | 2 | ✗ | Sometimes the AI tries too hard to translate English into Polish. For example, "Szkic" is not a good word for a draft version. "Draft" reads better, even though it is not a polish word. (L5)  |
 | 2 | ✓ | Spotted that TanStack Router's default JSON search parsing would turn an EAN query like `0012…` into a number (losing leading zeros) and quote strings in shared links; replaced it with flat `URLSearchParams` and let the zod schema restore the types. |
+| 3 | ✗ → ✓ | Mantine dropdown tests failed in jsdom. Instead of adding timeouts or `hidden: true`, it read the library source: Mantine treats changes to an unfocused input as autofill, and its transitions hide options. The fix was to focus the input, which a real user does anyway, and use Mantine's `env="test"`. (L2) |
 
 ## Lessons
 

@@ -485,7 +485,28 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - The existing entry is then looked up using the same SQL expression as the generated column, so Java and Postgres can't disagree about equality.
        - Tested with 8 parallel requests sending variants of one value: one 201, seven 200s, one row, the same id.
      - **Timing on the 50k publisher dictionary:** 201 in 50 ms, 200 in 8–11 ms.
-   - Frontend dynamic form and conflict dialog.
+   - Frontend dynamic form and conflict dialog. ✅
+     - **Routes:** `/products/new` and `/products/$productId`. The id is parsed as a number, and an invalid id goes to the not-found page. The list links product names to the edit page and has a "Dodaj produkt" button. "Wróć do listy" uses history back when possible, so the list keeps its filters.
+     - **Logic in `formModel.ts`:** pure and unit-tested. It covers form state, completeness, client validation, request building, mapping server errors, the category-change helpers and the conflict diff. The components only render and wire things up. No form library was added.
+     - **Fields by type** (`AttributeField`):
+       - TEXT: `TextInput`, or `TagsInput` when multi-valued
+       - NUMBER: a text field accepting the Polish decimal comma, or `TagsInput` when multi-valued (both split on Enter only, so "12,5" stays one value)
+       - BOOLEAN: "— / Tak / Nie", because for a required attribute "Nie" is a value and an empty field is not
+       - DICTIONARY: `Select`, or `MultiSelect` when multi-valued, with server search
+     - **Grouping:** attributes are grouped by the category that defines them ("Z kategorii: Książki", then "Atrybuty tej kategorii"), and required ones are marked "* wymagane do publikacji".
+     - **Inline dictionary add:** when no entry matches the typed text exactly (same normalization as the server), the list offers "+ Dodaj „…”". This POSTs the value and selects the returned entry. If the value already existed, the message says so and the existing entry is selected. Searches of that dictionary are then invalidated.
+     - **Completeness and status:**
+       - a live "Kompletność 2/3" badge and a "Brakuje: …" list
+       - "Aktywny" is disabled while incomplete
+       - if an ACTIVE product becomes incomplete, saving marks the missing fields
+     - **Category change:** the new category's attributes are fetched first. If any filled values would be lost, a dialog lists them with their values. On confirm, the shared attributes keep their values.
+     - **Saving:** client checks first, then POST or PUT with `If-Match`. A 422 puts the server's messages on the matching fields. A successful create redirects to the edit page with a one-off message in history state.
+     - **409:** a dialog lists the fields that differ between "Twoja wersja" and "Aktualna wersja". The user can reload the current version, which discards their edits, or overwrite, which re-sends their version against the new version number, so a third concurrent save would be caught again.
+     - **Tests:**
+       - unit tests for the form logic
+       - page tests with a mocked API that sees methods and bodies: inputs per type, save with `If-Match`, 422 mapping, conflict overwrite and reload, the category-change dialog, the inline dictionary add, and the create → redirect flow
+       - totals: 46 frontend tests; typecheck and lint clean
+     - **For phase 5:** the bundle is 723 kB (222 kB gzipped). Vite warns above 500 kB; lazy-loading the product routes would split it. There is also no unsaved-changes guard when leaving the form.
 4. **Bulk change**
    - Job tables, submit with snapshot, worker, report endpoints.
    - Frontend selection, bulk modal, job page.

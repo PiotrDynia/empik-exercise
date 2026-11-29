@@ -30,6 +30,24 @@ export async function apiGet<T>(path: string, params?: QueryParams, signal?: Abo
   return parseResponse<T>(res)
 }
 
+/** A response's body and status (e.g. 201 vs 200 for "created" vs "already existed"). */
+export type ApiResult<T> = { data: T; status: number }
+
+export async function apiSend<T>(
+  method: 'POST' | 'PUT',
+  path: string,
+  body: unknown,
+  headers?: Record<string, string>,
+): Promise<ApiResult<T>> {
+  const res = await fetch(path, {
+    method,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  })
+  const data = await parseResponse<T>(res)
+  return { data, status: res.status }
+}
+
 async function parseResponse<T>(res: Response): Promise<T> {
   const text = await res.text()
   const body: unknown = text ? JSON.parse(text) : undefined

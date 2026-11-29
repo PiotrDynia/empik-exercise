@@ -2,12 +2,14 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  notFound,
   redirect,
   stripSearchParams,
   type RouterHistory,
 } from '@tanstack/react-router'
 import { RootLayout } from './layout/RootLayout'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { ProductCreatePage, ProductEditPage } from './pages/product/ProductPages'
 import { LIST_SEARCH_DEFAULTS, listSearchSchema } from './pages/products/listSearch'
 import { ProductListPage } from './pages/products/ProductListPage'
 
@@ -38,7 +40,27 @@ const productsRoute = createRoute({
   component: ProductListPage,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, productsRoute])
+const productCreateRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/products/new', // a static segment wins over $productId
+  component: ProductCreatePage,
+})
+
+const productEditRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/products/$productId',
+  params: {
+    parse: ({ productId }) => {
+      const id = Number(productId)
+      if (!Number.isSafeInteger(id) || id <= 0) throw notFound()
+      return { productId: id }
+    },
+    stringify: ({ productId }) => ({ productId: String(productId) }),
+  },
+  component: ProductEditPage,
+})
+
+const routeTree = rootRoute.addChildren([indexRoute, productsRoute, productCreateRoute, productEditRoute])
 
 /**
  * Flat query strings (`?q=lampa&category=12&page=2`) instead of the router's default JSON-encoded
@@ -65,5 +87,9 @@ export function createAppRouter(history?: RouterHistory) {
 declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof createAppRouter>
+  }
+  interface HistoryState {
+    /** One-off message for the next page, e.g. "created" after the redirect to the edit page. */
+    flash?: string
   }
 }

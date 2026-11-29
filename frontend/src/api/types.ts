@@ -47,3 +47,48 @@ export type DictionarySearchResponse = {
   items: DictionaryEntry[]
   hasMore: boolean
 }
+
+export type EffectiveAttribute = AttributeSummary & {
+  required: boolean
+  inherited: boolean
+  definedInCategoryId: number
+  definedInCategoryName: string
+}
+
+export type CategoryAttributes = {
+  categoryId: number
+  path: string
+  requiredCount: number
+  attributes: EffectiveAttribute[] // inherited first, then the category's own
+}
+
+/** One value as JSON: text, number, yes/no, or a dictionary entry id, depending on the attribute type. */
+export type AttributeJsonValue = string | number | boolean
+
+export type ProductDetails = {
+  id: number
+  ean: string
+  name: string
+  categoryId: number
+  categoryPath: string
+  status: ProductStatus
+  requiredFilled: number
+  requiredTotal: number
+  version: number
+  createdAt: string
+  updatedAt: string
+  attributes: { attributeId: number; values: AttributeJsonValue[] }[]
+  dictionaryEntries: DictionaryEntry[]
+}
+
+/** POST/PUT body. PUT is a full replace: attributes left out lose their values. */
+export type ProductRequest = {
+  ean: string
+  name: string
+  categoryId: number | null
+  status: ProductStatus
+  attributes: { attributeId: number; values: AttributeJsonValue[] }[]
+}
+
+/** `field` is name | ean | categoryId | status | attributes.<id> */
+export type FieldViolation = { field: string; code: string; message: string }

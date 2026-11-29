@@ -1,5 +1,5 @@
 import { Alert, Button, Center, Group, Loader, Pagination, Select, Stack, Text, Title } from '@mantine/core'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import { useProducts } from '../../api/products'
 import { pl } from '../../i18n/pl'
 import { formatNumber, pluralize } from '../../lib/format'
@@ -19,11 +19,16 @@ export function ProductListPage() {
     <Stack>
       <Group justify="space-between" align="baseline">
         <Title order={2}>{pl.products.title}</Title>
-        {data && (
-          <Text c="dimmed">
-            {pl.products.foundPrefix} {formatNumber(data.total)} {pluralize(data.total, pl.products.found)}
-          </Text>
-        )}
+        <Group gap="md" align="baseline">
+          {data && (
+            <Text c="dimmed">
+              {pl.products.foundPrefix} {formatNumber(data.total)} {pluralize(data.total, pl.products.found)}
+            </Text>
+          )}
+          <Button component={Link} to="/products/new">
+            {pl.product.add}
+          </Button>
+        </Group>
       </Group>
 
       <ProductFilters />
