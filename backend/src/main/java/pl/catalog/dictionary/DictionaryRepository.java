@@ -27,6 +27,42 @@ public class DictionaryRepository {
 				.param(id).query(MAPPER).optional();
 	}
 
+	/** @param created false when an equal value (ignoring case and whitespace) already existed */
+	public record AddResult(DictionaryEntry entry, boolean created) {
+	}
+
+	/**
+	 * Adds a value unless the dictionary already has it in normalized form; returns the entry either way.
+	 *
+	 * <p>Duplicates are settled by the unique index on (attribute_id, normalized_value), not by a
+	 * check-then-insert: {@code ON CONFLICT DO NOTHING} waits for a concurrent insert of the same value
+	 * and then skips, so two users adding "Nowa Era" and "nowa  era" at once end up with one row. The
+	 * follow-up lookup runs as a new statement (READ COMMITTED), so it sees the row the other one
+	 * committed. It normalizes with the same SQL expression as the generated column, so Java and
+	 * Postgres can't disagree about what counts as equal.
+	 *
+	 * @param value already cleaned ({@link DictionaryValues#clean}), which is the form stored
+	 */
+	public AddResult addIfAbsent(long attributeId, String value) {
+		Optional<DictionaryEntry> inserted = jdbc.sql("""
+				INSERT INTO dictionary_entry (attribute_id, value) VALUES (:attributeId, :value)
+				ON CONFLICT ON CONSTRAINT uq_dictionary_entry_value DO NOTHING
+				RETURNING id, attribute_id, value""")
+				.param("attributeId", attributeId).param("value", value)
+				.query(MAPPER).optional();
+		if (inserted.isPresent()) {
+			return new AddResult(inserted.get(), true);
+		}
+		DictionaryEntry existing = jdbc.sql("""
+				SELECT id, attribute_id, value FROM dictionary_entry
+				WHERE attribute_id = :attributeId
+				  AND normalized_value = lower(regexp_replace(btrim(:value), '\\s+', ' ', 'g'))""")
+				.param("attributeId", attributeId).param("value", value)
+				.query(MAPPER).optional()
+				.orElseThrow(() -> new IllegalStateException("Conflict on '" + value + "' but no existing entry"));
+		return new AddResult(existing, false);
+	}
+
 	/** Entries by id (unknown ids are skipped), e.g. labels for the values of one product. */
 	public List<DictionaryEntry> findByIds(Collection<Long> ids) {
 		if (ids.isEmpty()) {

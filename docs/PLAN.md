@@ -477,7 +477,14 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - **Concurrency:** the version is checked after loading (409 with the current state). If a save commits between that check and our `UPDATE … WHERE version = ?`, Hibernate's optimistic lock catches it and returns the same 409. Tested with 8 concurrent PUTs on the same version: exactly one wins.
      - **Known simplification:** a save that changes nothing still bumps the version.
      - **Timing on 200k products** (warm, via `curl`): GET 18–34 ms, PUT 34–48 ms.
-   - Inline dictionary add with dedupe.
+   - Inline dictionary add with dedupe. ✅
+     - **Endpoint:** `POST /api/attributes/{id}/dictionary-entries {value}`. It stores the cleaned value (trimmed, inner whitespace collapsed) and returns 201 with `Location` for a new entry, or 200 with the existing entry when the value differs only in case or spacing ("Znak" vs " ZNAK "). The form selects the returned entry either way.
+     - **Errors:** 422 `REQUIRED` or `TOO_LONG` on `value`; 400 `NOT_A_DICTIONARY_ATTRIBUTE`; 404 for an unknown attribute.
+     - **No check-then-insert:**
+       - `INSERT … ON CONFLICT ON CONSTRAINT uq_dictionary_entry_value DO NOTHING RETURNING` relies on the unique index over the normalized value. A concurrent insert of the same value makes Postgres wait and then skip, so no exception handling is needed.
+       - The existing entry is then looked up using the same SQL expression as the generated column, so Java and Postgres can't disagree about equality.
+       - Tested with 8 parallel requests sending variants of one value: one 201, seven 200s, one row, the same id.
+     - **Timing on the 50k publisher dictionary:** 201 in 50 ms, 200 in 8–11 ms.
    - Frontend dynamic form and conflict dialog.
 4. **Bulk change**
    - Job tables, submit with snapshot, worker, report endpoints.
