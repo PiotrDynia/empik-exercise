@@ -17,20 +17,24 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useBlocker } from '@tanstack/react-router'
+import { useMemo, useRef, useState } from 'react'
 import { categoryAttributesQuery, useAttributes, useCategoryAttributes, useCategoryOptions } from '../../api/catalog'
 import { ApiError } from '../../api/client'
 import { createProduct, updateProduct } from '../../api/products'
 import type { EffectiveAttribute, FieldViolation, ProductDetails, ProductRequest } from '../../api/types'
 import { pl } from '../../i18n/pl'
+import { errorMessage } from '../../lib/errors'
 import { AttributeField } from './AttributeField'
 import { CategoryChangeDialog } from './CategoryChangeDialog'
 import { ConflictDialog } from './ConflictDialog'
+import { UnsavedChangesDialog } from './UnsavedChangesDialog'
 import {
   attributeField,
   completeness,
   diff,
   droppedOnCategoryChange,
+  formSnapshot,
   fromDetails,
   retainValues,
   serverErrors,
@@ -73,6 +77,19 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
   const [pendingCategory, setPendingCategory] = useState<PendingCategory>()
   const [conflict, setConflict] = useState<Conflict>()
 
+  // "Unsaved changes": the form differs from what was last loaded or saved. A ref, because the
+  // blocker is consulted during navigation, possibly before React re-renders (e.g. the redirect
+  // right after creating a product).
+  const [savedSnapshot, setSavedSnapshot] = useState(() => formSnapshot(initial.form))
+  const dirty = formSnapshot(form) !== savedSnapshot
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirtyRef.current,
+    enableBeforeUnload: () => dirtyRef.current, // the browser's own prompt on reload / tab close
+    withResolver: true,
+  })
+
   const categoryAttributes = useCategoryAttributes(form.categoryId)
   const attributes = useMemo(() => categoryAttributes.data?.attributes ?? [], [categoryAttributes.data])
   const status = completeness(attributes, form.values)
@@ -113,6 +130,8 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
     try {
       const saved = product ? await updateProduct(product.id, baseVersion!, request) : await createProduct(request)
       const next = fromDetails(saved, allAttributes.data ?? [])
+      dirtyRef.current = false
+      setSavedSnapshot(formSnapshot(next.form))
       setForm(next.form)
       setLabels(next.labels)
       setVersion(saved.version)
@@ -129,7 +148,7 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
       } else if (e instanceof ApiError && e.status === 409) {
         setConflict({ current: (e.body as { current: ProductDetails }).current, request })
       } else {
-        setFailure(e instanceof Error ? `${pl.product.saveError} (${e.message})` : pl.product.saveError)
+        setFailure(errorMessage(e, pl.product.saveError))
       }
     } finally {
       setSaving(false)
@@ -149,6 +168,7 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
 
   function reloadCurrent(current: ProductDetails) {
     const next = fromDetails(current, allAttributes.data ?? [])
+    setSavedSnapshot(formSnapshot(next.form))
     setForm(next.form)
     setLabels(next.labels)
     setVersion(current.version)
@@ -315,6 +335,8 @@ export function ProductForm({ initial, product, onSaved, initialNotice }: Props)
           onCancel={() => setPendingCategory(undefined)}
         />
       )}
+
+      {blocker.status === 'blocked' && <UnsavedChangesDialog onStay={blocker.reset} onLeave={blocker.proceed} />}
 
       {conflict && (
         <ConflictDialog

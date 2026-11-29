@@ -25,9 +25,22 @@ export function withQuery(path: string, params?: QueryParams): string {
   return qs ? `${path}?${qs}` : path
 }
 
+/** Status of an ApiError when the server could not be reached at all (offline, DNS, CORS...). */
+export const NETWORK_ERROR = 0
+
 export async function apiGet<T>(path: string, params?: QueryParams, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(withQuery(path, params), { headers: { Accept: 'application/json' }, signal })
+  const res = await send(withQuery(path, params), { headers: { Accept: 'application/json' }, signal })
   return parseResponse<T>(res)
+}
+
+/** fetch() rejects only when there is no response; that becomes an ApiError too (status 0). */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e // query cancelled: not an error
+    throw new ApiError(NETWORK_ERROR, 'NETWORK_ERROR', e instanceof Error ? e.message : 'Network error', undefined)
+  }
 }
 
 /** A response's body and status (e.g. 201 vs 200 for "created" vs "already existed"). */
@@ -39,7 +52,7 @@ export async function apiSend<T>(
   body: unknown,
   headers?: Record<string, string>,
 ): Promise<ApiResult<T>> {
-  const res = await fetch(path, {
+  const res = await send(path, {
     method,
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
@@ -50,7 +63,14 @@ export async function apiSend<T>(
 
 async function parseResponse<T>(res: Response): Promise<T> {
   const text = await res.text()
-  const body: unknown = text ? JSON.parse(text) : undefined
+  let body: unknown
+  try {
+    body = text ? JSON.parse(text) : undefined
+  } catch {
+    // Not JSON, e.g. the proxy's HTML "502 Bad Gateway" page while the backend restarts.
+    if (!res.ok) throw new ApiError(res.status, undefined, `HTTP ${res.status}`, text)
+    throw new ApiError(res.status, 'INVALID_RESPONSE', 'Response is not JSON', text)
+  }
   if (!res.ok) {
     const problem = (body ?? {}) as { code?: string; detail?: string; title?: string }
     throw new ApiError(res.status, problem.code, problem.detail ?? problem.title ?? `HTTP ${res.status}`, body)

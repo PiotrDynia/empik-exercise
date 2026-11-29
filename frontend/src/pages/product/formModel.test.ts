@@ -5,6 +5,7 @@ import {
   diff,
   droppedOnCategoryChange,
   emptyForm,
+  formSnapshot,
   fromDetails,
   parseNumberInput,
   retainValues,
@@ -103,6 +104,16 @@ describe('toRequest', () => {
         { attributeId: 4, values: [false] },
       ],
     })
+  })
+})
+
+describe('formSnapshot', () => {
+  it('ignores emptied fields and surrounding spaces, but not real changes', () => {
+    const base = form({ 1: ['Prus'] })
+
+    expect(formSnapshot(form({ 1: [' Prus '], 3: [], 4: [] }))).toBe(formSnapshot(base))
+    expect(formSnapshot(form({ 1: ['Prus'], 4: [false] }))).not.toBe(formSnapshot(base)) // "Nie" is a value
+    expect(formSnapshot(form({ 1: ['Prus'] }, { name: 'Lalka 2' }))).not.toBe(formSnapshot(base))
   })
 })
 

@@ -198,10 +198,23 @@ export const pl = {
     UNKNOWN_DICTIONARY_ENTRY: 'Wartość nie istnieje w słowniku',
     REQUIRED_FOR_ACTIVE: 'Wymagane do publikacji',
     INCOMPLETE_FOR_ACTIVE: 'Aby opublikować, uzupełnij wymagane atrybuty',
+    NETWORK_ERROR: 'Brak połączenia z serwerem. Sprawdź połączenie i spróbuj ponownie.',
+    SERVER_ERROR: 'Błąd serwera — spróbuj ponownie za chwilę.',
     EMPTY_SELECTION: 'Żaden produkt nie pasuje do zaznaczenia',
     TOO_MANY_IDS: 'Za dużo zaznaczonych produktów',
     NOT_ALLOWED: 'Wartość nie jest tu dozwolona',
     UNKNOWN_ATTRIBUTE: 'Atrybut nie istnieje',
+  },
+  crash: {
+    title: 'Coś poszło nie tak',
+    text: 'Wystąpił nieoczekiwany błąd. Odśwież stronę; jeśli błąd się powtarza, zgłoś go.',
+    reload: 'Odśwież stronę',
+  },
+  unsaved: {
+    title: 'Niezapisane zmiany',
+    text: 'Masz niezapisane zmiany w produkcie. Opuścić stronę bez zapisywania?',
+    stay: 'Zostań',
+    leave: 'Opuść bez zapisywania',
   },
   notFound: {
     title: 'Nie znaleziono strony',

@@ -6,6 +6,7 @@ import { pl } from '../../i18n/pl'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { JobStatusBadge } from './JobStatusBadge'
 import { describeChange, percent } from './jobText'
+import { errorMessage } from '../../lib/errors'
 
 /** Recent bulk changes, newest first; refreshes while any of them runs. */
 export function BulkJobsPage() {
@@ -20,7 +21,7 @@ export function BulkJobsPage() {
           <Loader />
         </Center>
       ) : jobs.isError ? (
-        <Alert color="red">{pl.jobs.loadError}</Alert>
+        <Alert color="red">{errorMessage(jobs.error, pl.jobs.loadError)}</Alert>
       ) : jobs.data.length === 0 ? (
         <Text c="dimmed">{pl.jobs.empty}</Text>
       ) : (

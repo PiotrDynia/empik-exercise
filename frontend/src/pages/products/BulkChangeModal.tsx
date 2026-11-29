@@ -9,6 +9,7 @@ import { pl } from '../../i18n/pl'
 import { formatNumber } from '../../lib/format'
 import { AttributeField } from '../product/AttributeField'
 import { serverErrors, toJsonValues, type FormValue, type Labels } from '../product/formModel'
+import { errorMessage } from '../../lib/errors'
 
 type Props = {
   selection: BulkSelection
@@ -78,7 +79,7 @@ export function BulkChangeModal({ selection, count, categoryId, onClose }: Props
         setErrors(fieldErrors)
         setFailure(fieldErrors.selection)
       } else {
-        setFailure(pl.bulk.submitError)
+        setFailure(errorMessage(e, pl.bulk.submitError))
       }
     } finally {
       setSubmitting(false)

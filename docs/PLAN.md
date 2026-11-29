@@ -558,7 +558,23 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - **`/jobs`:** the 20 most recent jobs with progress and status, refreshing while one runs. It is linked from the header as "Zmiany zbiorcze".
      - **Tests:** 53 frontend tests in total; typecheck and lint are clean. They cover selection logic, ticked rows → modal → POST with ids → job page, "all matching" → POST with filters, the selection clearing on filter change, and the job page polling from RUNNING to DONE with the report.
 5. **Hardening and docs**
-   - Fill in missing tests, error handling, loading and empty states.
+   - Fill in missing tests, error handling, loading and empty states. ✅
+     - **Backend, `ApiExceptionHandler`:** replaces Boot's problem-details handler. Every error is RFC 7807 with a `code`:
+       - bad path or parameter values and `@Min`/`@Max` violations → `INVALID_PARAMETER`, naming the parameter (`page: must be greater than or equal to 0`)
+       - malformed JSON or a wrong-typed field → `MALFORMED_REQUEST`, naming the field (`Invalid value for field 'status'`)
+       - other framework errors → a code from their status (`NOT_FOUND`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`)
+       - unexpected exceptions → 500 `INTERNAL_ERROR` with a generic detail; the cause is logged, never sent
+       - tests: `ApiErrorsIT` and `ApiExceptionHandlerTest`
+     - **Frontend, error handling:**
+       - The API client turns "no response" into `ApiError` with status 0 instead of a raw `TypeError`, and survives non-JSON error pages (nginx's 502 HTML) instead of throwing a `SyntaxError`. Cancelled requests stay cancellations.
+       - `errorMessage()` gives one Polish message for any error ("Brak połączenia z serwerem…", "Błąd serwera — spróbuj ponownie za chwilę.", known codes), used by every page, dialog and the dictionary add.
+       - **No retries on 4xx.** React Query's default (three retries with backoff) delayed "Produkt nie istnieje" by several seconds; server and network errors are still retried twice.
+       - A root error screen ("Coś poszło nie tak", with reload and a link back) replaces a blank page when rendering throws; the header stays usable.
+     - **Unsaved changes:** leaving the product form through a link or the back button with changes opens "Niezapisane zmiany" (stay or leave), and reload or tab close triggers the browser's prompt. "Changed" compares a normalized snapshot, so typing a value and deleting it again doesn't count; after saving or reloading there is no prompt.
+     - **Loading:** the dictionary search shows a spinner while the server searches or a value is being added.
+     - **Bundle:** the product form, job pages and bulk modal are lazy-loaded, so no chunk exceeds Vite's 500 kB warning and the warning wasn't silenced. Honest effect: the landing list still downloads about 218 kB gzipped (was 222 kB), because React, Mantine, the router and React Query dominate and the list needs them all. The other pages load on first visit (or on hover). Acceptable for an internal tool.
+     - **Tests:** 68 frontend (was 53), 51 + 55 backend.
+       - frontend: API client failure modes, error messages and retry policy, the form snapshot, invalid ids in URLs → not found, a missing product shown at once (a single request), the crash screen, the unsaved-changes guard (stay, leave, none after saving), and a lost connection on save
    - Make number fields recognizable. Seeded names like "Klasa 9" don't reveal the type, so users type text into a number field and only learn on save. Fix in `AttributeField`, driven by the attribute's type, not its name:
      - a placeholder showing the format, e.g. "Liczba, np. 12,5"
      - a small "123" marker in the input's right section

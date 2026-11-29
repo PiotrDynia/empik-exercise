@@ -72,6 +72,19 @@ function hasValue(value: FormValue | undefined): boolean {
   return (value ?? []).some((v) => (typeof v === 'string' ? v.trim() !== '' : true))
 }
 
+/**
+ * A comparable fingerprint of the form, for "unsaved changes": attributes without a value don't
+ * count (typing a value and deleting it again leaves the form clean), and text is compared trimmed,
+ * the way it would be saved.
+ */
+export function formSnapshot(form: FormState): string {
+  const values = Object.entries(form.values)
+    .filter(([, v]) => hasValue(v))
+    .map(([id, v]) => [Number(id), (v as unknown[]).map((x) => (typeof x === 'string' ? x.trim() : x))] as const)
+    .sort(([a], [b]) => a - b)
+  return JSON.stringify([form.name.trim(), form.ean.trim(), form.categoryId, form.status, values])
+}
+
 export type Completeness = { total: number; filled: number; missing: EffectiveAttribute[] }
 
 /** Required attributes (own and inherited) with and without a value; mirrors the server's counter. */

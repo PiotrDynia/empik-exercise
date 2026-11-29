@@ -37,4 +37,37 @@ describe('app shell', () => {
 
     expect(await screen.findByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
   })
+
+  it.each(['/products/abc', '/products/0', '/jobs/-1'])('treats an invalid id in %s as not found', async (url) => {
+    mockApi({ '/actuator/health': () => ({ status: 'UP' }) })
+
+    renderApp(url)
+
+    expect(await screen.findByRole('heading', { name: 'Nie znaleziono strony' })).toBeInTheDocument()
+  })
+
+  it('shows a missing product as not found at once (no retries on 404)', async () => {
+    const fetchMock = mockApi({ ...emptyCatalog, '/actuator/health': () => ({ status: 'UP' }) })
+
+    renderApp('/products/404')
+
+    expect(await screen.findByText('Produkt nie istnieje.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/products/404')).toHaveLength(1)
+  })
+
+  it('shows the crash page instead of a blank screen when rendering fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {}) // React logs the caught error
+    mockApi({
+      ...emptyCatalog,
+      '/actuator/health': () => ({ status: 'UP' }),
+      // Data the UI can't handle (no attributes list): the edit page throws while rendering.
+      '/api/products/:id': () => ({ id: 1, name: 'Lalka' }),
+    })
+
+    renderApp('/products/1')
+
+    expect(await screen.findByText('Coś poszło nie tak')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Odśwież stronę' })).toBeInTheDocument()
+    expect(screen.getByText('API działa')).toBeInTheDocument() // the header still works
+  })
 })

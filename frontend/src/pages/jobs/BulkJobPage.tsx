@@ -25,6 +25,7 @@ import { formatDateTime, formatNumber } from '../../lib/format'
 import { JobSelection } from './JobSelection'
 import { JobStatusBadge } from './JobStatusBadge'
 import { describeChange, percent } from './jobText'
+import { errorMessage } from '../../lib/errors'
 
 const route = getRouteApi('/jobs/$jobId')
 
@@ -43,7 +44,7 @@ export function BulkJobPage() {
   }
   if (job.isError) {
     const notFound = job.error instanceof ApiError && job.error.status === 404
-    return <Alert color="red">{notFound ? pl.jobs.notFound : pl.jobs.loadError}</Alert>
+    return <Alert color="red">{notFound ? pl.jobs.notFound : errorMessage(job.error, pl.jobs.loadError)}</Alert>
   }
 
   const data = job.data

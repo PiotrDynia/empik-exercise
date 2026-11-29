@@ -1,17 +1,20 @@
 import { Alert, Button, Center, Group, Loader, Pagination, Select, Stack, Text, Title } from '@mantine/core'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useProducts } from '../../api/products'
 import { pl } from '../../i18n/pl'
 import { formatNumber, pluralize } from '../../lib/format'
 import { nextSort, PAGE_SIZES, toApiParams } from './listSearch'
 import { ProductFilters } from './ProductFilters'
-import { BulkChangeModal } from './BulkChangeModal'
 import { ProductTable } from './ProductTable'
 import { currentSelection, filterKey, selectedCount, toBulkSelection, toggleIds, type Selection } from './selection'
 import { SelectionBar } from './SelectionBar'
+import { errorMessage } from '../../lib/errors'
 
 const route = getRouteApi('/products')
+
+// Opened on demand; it pulls in the form's field components, which the list itself doesn't need.
+const BulkChangeModal = lazy(() => import('./BulkChangeModal').then((m) => ({ default: m.BulkChangeModal })))
 
 export function ProductListPage() {
   const search = route.useSearch()
@@ -56,7 +59,7 @@ export function ProductListPage() {
       )}
 
       {products.isError && !data && (
-        <Alert color="red" title={pl.products.loadError}>
+        <Alert color="red" title={errorMessage(products.error, pl.products.loadError)}>
           <Button variant="light" color="red" onClick={() => products.refetch()}>
             {pl.products.retry}
           </Button>
@@ -126,12 +129,14 @@ export function ProductListPage() {
         </Group>
       )}
       {bulkOpen && selection && data && (
-        <BulkChangeModal
-          selection={toBulkSelection(selection, search)}
-          count={selectedCount(selection, data.total)}
-          categoryId={search.category}
-          onClose={() => setBulkOpen(false)}
-        />
+        <Suspense>
+          <BulkChangeModal
+            selection={toBulkSelection(selection, search)}
+            count={selectedCount(selection, data.total)}
+            categoryId={search.category}
+            onClose={() => setBulkOpen(false)}
+          />
+        </Suspense>
       )}
     </Stack>
   )

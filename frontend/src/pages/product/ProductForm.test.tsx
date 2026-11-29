@@ -242,4 +242,48 @@ describe('product form', () => {
     expect(requestsTo(fetchMock, 'POST', '/api/attributes/2/dictionary-entries')[0]!.body).toEqual({ value: 'Nowa Era' })
     await waitFor(() => expect(publisher).toHaveValue('Nowa Era'))
   })
+
+  it('asks before leaving with unsaved changes, and not after saving', async () => {
+    const router = renderApp('/products/1')
+    await screen.findByText('Bolesław Prus')
+
+    fireEvent.change(screen.getByLabelText(/Nazwa/), { target: { value: 'Lalka (zmieniona)' } })
+    fireEvent.click(screen.getByRole('link', { name: /Wróć do listy/ }))
+
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/Masz niezapisane zmiany/)).toBeInTheDocument()
+    fireEvent.click(dialog.getByRole('button', { name: 'Zostań' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(router.state.location.pathname).toBe('/products/1')
+    expect(screen.getByLabelText(/Nazwa/)).toHaveValue('Lalka (zmieniona)')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }))
+    await screen.findByText('Zapisano zmiany.')
+    fireEvent.click(screen.getByRole('link', { name: /Wróć do listy/ }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/products'))
+  })
+
+  it('can leave without saving', async () => {
+    const router = renderApp('/products/1')
+    await screen.findByText('Bolesław Prus')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Tak' }))
+    fireEvent.click(screen.getByRole('link', { name: /Wróć do listy/ }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Opuść bez zapisywania' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/products'))
+  })
+
+  it('explains a lost connection when saving', async () => {
+    vi.unstubAllGlobals()
+    fetchMock = api(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    await openEditPage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zapisz' }))
+
+    expect(await screen.findByText(/Brak połączenia z serwerem/)).toBeInTheDocument()
+  })
 })

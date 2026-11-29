@@ -8,6 +8,7 @@ import { pl } from '../../i18n/pl'
 import { formatDateTime } from '../../lib/format'
 import { emptyForm, fromDetails } from './formModel'
 import { ProductForm } from './ProductForm'
+import { errorMessage } from '../../lib/errors'
 
 /** Back to the list; with history, a real "back" keeps the list's filters and page. */
 function BackLink() {
@@ -66,7 +67,9 @@ export function ProductEditPage() {
     return (
       <Stack>
         <BackLink />
-        <Alert color="red">{notFound ? pl.product.notFound : pl.product.loadError}</Alert>
+        <Alert color="red">
+          {notFound ? pl.product.notFound : errorMessage(product.error ?? attributes.error, pl.product.loadError)}
+        </Alert>
       </Stack>
     )
   }

@@ -1,4 +1,4 @@
-import { MultiSelect, type OptionsFilter, Select } from '@mantine/core'
+import { Loader, MultiSelect, type OptionsFilter, Select } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useMemo, useState } from 'react'
@@ -6,6 +6,7 @@ import { addDictionaryEntry, useDictionarySearch } from '../../api/catalog'
 import type { EffectiveAttribute } from '../../api/types'
 import { pl } from '../../i18n/pl'
 import type { Labels } from './formModel'
+import { errorMessage } from '../../lib/errors'
 
 type Props = {
   attribute: EffectiveAttribute
@@ -70,8 +71,8 @@ export function DictionaryInput({ attribute, value, labels, onChange, label, err
       onChange(ids, { [entry.id]: entry.value })
       // The new value must show up in later searches of this dictionary.
       await queryClient.invalidateQueries({ queryKey: ['dictionary', attribute.id] })
-    } catch {
-      setAddError(pl.product.dictionary.addError)
+    } catch (e) {
+      setAddError(errorMessage(e, pl.product.dictionary.addError))
     } finally {
       setAdding(false)
     }
@@ -90,6 +91,8 @@ export function DictionaryInput({ attribute, value, labels, onChange, label, err
     error: error ?? addError,
     description: notice ?? (results.data?.hasMore && query ? pl.filters.moreResults : undefined),
     disabled: adding,
+    // Server search in progress (or the value being added): a spinner instead of the chevron.
+    rightSection: results.isFetching || adding ? <Loader size="xs" aria-label={pl.product.dictionary.search} /> : undefined,
   } as const
 
   if (attribute.multiValued) {

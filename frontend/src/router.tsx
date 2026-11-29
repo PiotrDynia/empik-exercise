@@ -2,16 +2,15 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   notFound,
   redirect,
   stripSearchParams,
   type RouterHistory,
 } from '@tanstack/react-router'
 import { RootLayout } from './layout/RootLayout'
-import { BulkJobPage } from './pages/jobs/BulkJobPage'
-import { BulkJobsPage } from './pages/jobs/BulkJobsPage'
+import { CrashPage } from './pages/CrashPage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { ProductCreatePage, ProductEditPage } from './pages/product/ProductPages'
 import { LIST_SEARCH_DEFAULTS, listSearchSchema } from './pages/products/listSearch'
 import { ProductListPage } from './pages/products/ProductListPage'
 
@@ -23,7 +22,14 @@ import { ProductListPage } from './pages/products/ProductListPage'
 const rootRoute = createRootRoute({
   component: RootLayout,
   notFoundComponent: NotFoundPage,
+  errorComponent: CrashPage,
 })
+
+/*
+ * The list is the landing page and loads with the app; the form and the bulk-job pages are separate
+ * chunks fetched on first visit (or on hover, via defaultPreload: 'intent').
+ */
+const productPages = () => import('./pages/product/ProductPages')
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -45,7 +51,7 @@ const productsRoute = createRoute({
 const productCreateRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/products/new', // a static segment wins over $productId
-  component: ProductCreatePage,
+  component: lazyRouteComponent(productPages, 'ProductCreatePage'),
 })
 
 const productEditRoute = createRoute({
@@ -55,13 +61,13 @@ const productEditRoute = createRoute({
     parse: ({ productId }) => ({ productId: parseId(productId) }),
     stringify: ({ productId }) => ({ productId: String(productId) }),
   },
-  component: ProductEditPage,
+  component: lazyRouteComponent(productPages, 'ProductEditPage'),
 })
 
 const jobsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/jobs',
-  component: BulkJobsPage,
+  component: lazyRouteComponent(() => import('./pages/jobs/BulkJobsPage'), 'BulkJobsPage'),
 })
 
 const jobRoute = createRoute({
@@ -71,7 +77,7 @@ const jobRoute = createRoute({
     parse: ({ jobId }) => ({ jobId: parseId(jobId) }),
     stringify: ({ jobId }) => ({ jobId: String(jobId) }),
   },
-  component: BulkJobPage,
+  component: lazyRouteComponent(() => import('./pages/jobs/BulkJobPage'), 'BulkJobPage'),
 })
 
 const routeTree = rootRoute.addChildren([
@@ -109,7 +115,14 @@ function stringifySearch(search: Record<string, unknown>): string {
 }
 
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, history, defaultPreload: 'intent', parseSearch, stringifySearch })
+  return createRouter({
+    routeTree,
+    history,
+    defaultPreload: 'intent',
+    defaultErrorComponent: CrashPage,
+    parseSearch,
+    stringifySearch,
+  })
 }
 
 declare module '@tanstack/react-router' {

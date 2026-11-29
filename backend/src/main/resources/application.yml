@@ -8,9 +8,6 @@ spring:
   jackson:
     deserialization:
       use-big-decimal-for-floats: true # attribute values arrive as JsonNode; keep 0.1 exact, not a double
-  mvc:
-    problemdetails:
-      enabled: true # framework errors (400 validation, 404 route...) as RFC 7807 too
   jpa:
     open-in-view: false # no lazy loading from controllers; services load what they need
     hibernate:
