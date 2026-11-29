@@ -18,6 +18,7 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 2 | ✓ | Spotted that TanStack Router's default JSON search parsing would turn an EAN query like `0012…` into a number (losing leading zeros) and quote strings in shared links; replaced it with flat `URLSearchParams` and let the zod schema restore the types. |
 | 3 | ✗ → ✓ | Mantine dropdown tests failed in jsdom. Instead of adding timeouts or `hidden: true`, it read the library source: Mantine treats changes to an unfocused input as autofill, and its transitions hide options. The fix was to focus the input, which a real user does anyway, and use Mantine's `env="test"`. (L2) |
 | 3 | ✗ | Clicking through the form by hand exposed a usability gap that all 46 tests missed: number fields looked like text fields, so with a meaningless name like "Klasa 9" I typed text and only found out on save. The tests checked the behavior as specified, not whether the field is understandable. Planned fix for phase 5: format placeholder, a "123" marker, keystroke filtering, and validation on blur. (L6) |
+| 4 | ✓ | Measured the bulk job on real volume instead of trusting the design: `EXPLAIN ANALYZE` showed per-row FK triggers taking 4 of the 5.9 s snapshot (now 0.9 s without them, with the reasoning in the migration), and a job of 54k non-applicable products took 20 s loading values it never needed (now 4.8 s). (L4) |
 
 ## Lessons
 

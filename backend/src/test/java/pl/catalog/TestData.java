@@ -55,4 +55,18 @@ public final class TestData {
 				VALUES (?, ?, (SELECT count(*) FROM product_attribute_value WHERE product_id = ? AND attribute_id = ?), ?)""")
 				.params(productId, attributeId, productId, attributeId, entryId).update();
 	}
+
+	public void textValue(long productId, long attributeId, String text) {
+		jdbc.sql("""
+				INSERT INTO product_attribute_value (product_id, attribute_id, position, value_text)
+				VALUES (?, ?, (SELECT count(*) FROM product_attribute_value WHERE product_id = ? AND attribute_id = ?), ?)""")
+				.params(productId, attributeId, productId, attributeId, text).update();
+	}
+
+	/** Empties every catalog table, for integration tests that commit instead of rolling back. */
+	public void deleteAll() {
+		jdbc.sql("""
+				TRUNCATE bulk_job_item, bulk_job, product_attribute_value, product, dictionary_entry,
+				         category_attribute, attribute, category""").update();
+	}
 }

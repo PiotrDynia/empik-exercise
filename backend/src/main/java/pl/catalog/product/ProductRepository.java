@@ -1,5 +1,7 @@
 package pl.catalog.product;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -11,6 +13,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 	/** Loads the product with all its values in one query (no N+1 when building the form). */
 	@EntityGraph(attributePaths = "values")
 	Optional<Product> findWithValuesById(long id);
+
+	/** A chunk of products with their values in one query (bulk change). */
+	@EntityGraph(attributePaths = "values")
+	List<Product> findWithValuesByIdIn(Collection<Long> ids);
 
 	Optional<Product> findByEan(String ean);
 

@@ -12,22 +12,22 @@ import pl.catalog.common.SqlLike;
 /**
  * Turns a {@link ProductFilter} into a SQL WHERE clause over {@code product p} with named
  * parameters. Only fixed SQL fragments are concatenated; every user value is a bind parameter.
- * Shared by the list query and (later) the bulk-change selection.
+ * Shared by the list query and the bulk-change selection, so both agree on what matches.
  */
-final class ProductFilterSql {
+public final class ProductFilterSql {
 
 	/** 8-13 digits is treated as an EAN (prefix); product names don't contain such numbers. */
 	private static final Pattern EAN_QUERY = Pattern.compile("\\d{8,13}");
 	private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-	record Where(String sql, Map<String, Object> params) {
+	public record Where(String sql, Map<String, Object> params) {
 	}
 
 	private ProductFilterSql() {
 	}
 
 	/** @throws IllegalArgumentException if the category doesn't exist */
-	static Where build(ProductFilter filter, CategoryTree tree) {
+	public static Where build(ProductFilter filter, CategoryTree tree) {
 		List<String> conditions = new ArrayList<>();
 		Map<String, Object> params = new LinkedHashMap<>();
 

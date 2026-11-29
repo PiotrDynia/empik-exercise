@@ -74,8 +74,7 @@ class ProductWriteApiIT extends AbstractIntegrationTest {
 
 	@AfterEach
 	void cleanUp() {
-		jdbc.sql("TRUNCATE product_attribute_value, product, dictionary_entry, category_attribute, attribute, category")
-				.update();
+		new TestData(jdbc).deleteAll();
 		cache.refresh();
 	}
 

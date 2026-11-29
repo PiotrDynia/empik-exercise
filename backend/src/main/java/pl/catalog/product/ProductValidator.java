@@ -33,7 +33,7 @@ import pl.catalog.common.FieldViolation;
  * <p>Pure logic over the in-memory category tree; the only database question (which attribute does
  * a dictionary entry belong to) is passed in as {@link DictionaryOwners}, so it is unit-testable.
  */
-final class ProductValidator {
+public final class ProductValidator {
 
 	static final int NAME_MAX = 300;
 	static final int TEXT_MAX = 2000;
@@ -44,7 +44,7 @@ final class ProductValidator {
 
 	/** For the given dictionary entry ids, the attribute each belongs to; unknown ids are absent. */
 	@FunctionalInterface
-	interface DictionaryOwners {
+	public interface DictionaryOwners {
 		Map<Long, Long> attributeIdsOf(Collection<Long> entryIds);
 	}
 
@@ -144,20 +144,8 @@ final class ProductValidator {
 				continue;
 			}
 			Attribute attribute = effective.get().attribute();
-			List<AttributeValue> parsed = parseAll(attribute, input.values(), field, violations);
+			List<AttributeValue> parsed = parseShape(attribute, input.values(), field, violations);
 			if (parsed == null || parsed.isEmpty()) {
-				continue;
-			}
-			if (parsed.size() > 1 && !attribute.multiValued()) {
-				violations.add(new FieldViolation(field, "NOT_MULTI_VALUED", "Attribute accepts a single value"));
-				continue;
-			}
-			if (parsed.size() > VALUES_MAX) {
-				violations.add(new FieldViolation(field, "TOO_MANY_VALUES", "At most " + VALUES_MAX + " values"));
-				continue;
-			}
-			if (hasDuplicates(parsed)) {
-				violations.add(new FieldViolation(field, "DUPLICATE_VALUE", "The same value is given more than once"));
 				continue;
 			}
 			values.put(attributeId, parsed);
@@ -182,6 +170,53 @@ final class ProductValidator {
 			});
 		}
 		return values;
+	}
+
+	/**
+	 * The values of one attribute, checked exactly as in the product form: type, single/multi,
+	 * duplicates, and dictionary entries belonging to the attribute. Used by bulk change, which sets
+	 * one attribute on many products.
+	 *
+	 * @return the cleaned values (possibly empty), or {@code null} if a violation was added
+	 */
+	public static List<AttributeValue> parseAttributeValues(Attribute attribute, List<JsonNode> raw, String field,
+			DictionaryOwners dictionary, List<FieldViolation> violations) {
+		List<AttributeValue> parsed = parseShape(attribute, raw, field, violations);
+		if (parsed == null || parsed.isEmpty() || attribute.type() != AttributeType.DICTIONARY) {
+			return parsed;
+		}
+		List<Long> entryIds = parsed.stream().map(v -> ((AttributeValue.DictionaryRef) v).entryId()).toList();
+		Map<Long, Long> owners = dictionary.attributeIdsOf(entryIds);
+		for (long entryId : entryIds) {
+			if (!Long.valueOf(attribute.id()).equals(owners.get(entryId))) {
+				violations.add(new FieldViolation(field, "UNKNOWN_DICTIONARY_ENTRY",
+						"Dictionary entry " + entryId + " does not exist in this attribute's dictionary"));
+				return null;
+			}
+		}
+		return parsed;
+	}
+
+	/** Type, multiplicity, count and duplicates; {@code null} if a violation was added. */
+	private static List<AttributeValue> parseShape(Attribute attribute, List<JsonNode> raw, String field,
+			List<FieldViolation> violations) {
+		List<AttributeValue> parsed = parseAll(attribute, raw, field, violations);
+		if (parsed == null || parsed.isEmpty()) {
+			return parsed;
+		}
+		if (parsed.size() > 1 && !attribute.multiValued()) {
+			violations.add(new FieldViolation(field, "NOT_MULTI_VALUED", "Attribute accepts a single value"));
+			return null;
+		}
+		if (parsed.size() > VALUES_MAX) {
+			violations.add(new FieldViolation(field, "TOO_MANY_VALUES", "At most " + VALUES_MAX + " values"));
+			return null;
+		}
+		if (hasDuplicates(parsed)) {
+			violations.add(new FieldViolation(field, "DUPLICATE_VALUE", "The same value is given more than once"));
+			return null;
+		}
+		return parsed;
 	}
 
 	/** @return parsed values, empty for no value, or {@code null} when a value was invalid (violation added) */

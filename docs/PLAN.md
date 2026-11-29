@@ -508,7 +508,36 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - totals: 46 frontend tests; typecheck and lint clean
      - **For phase 5:** the bundle is 723 kB (222 kB gzipped). Vite warns above 500 kB; lazy-loading the product routes would split it. There is also no unsaved-changes guard when leaving the form.
 4. **Bulk change**
-   - Job tables, submit with snapshot, worker, report endpoints.
+   - Job tables, submit with snapshot, worker, report endpoints. ✅
+     - **`V3__bulk_jobs.sql`:** `bulk_job` stores the operation, the values as JSON, a selection description, counters and a heartbeat, with a CHECK that the counters add up. `bulk_job_item` holds one row per product, `PENDING` until it gets a result and a reason. Item rows have **no foreign keys**: they fire once per row and made snapshotting 200k products take 5.9 s instead of 0.9 s. Integrity holds without them, because items are inserted in the job's transaction and selected from `product` in the same statement, and nothing is deleted. The report uses a partial index over SKIPPED/FAILED only.
+     - **API:**
+       - `POST /api/bulk-jobs {selection: {type: IDS, ids} | {type: FILTER, filter: {q, categoryId, status, entryId}}, attributeId, operation: SET|CLEAR, values}` returns 202 with `Location`.
+       - `GET /api/bulk-jobs/{id}` returns progress, counters, skipped/failed counts by reason, and the values with dictionary labels.
+       - `GET /api/bulk-jobs/{id}/items?status=SKIPPED&page=` returns the report rows.
+       - `GET /api/bulk-jobs?limit=10` lists recent jobs.
+     - **Submit:**
+       - The values are validated with the product form's rules (`ProductValidator.parseAttributeValues`, now shared).
+       - The selection is snapshotted with one `INSERT … SELECT` that uses the list's `ProductFilterSql`, so "all matching products" means exactly what the list shows.
+       - Everything happens in one transaction, so the worker sees the job only once it is complete.
+       - An empty selection returns 422 and creates no job. At most 10,000 ticked ids are accepted; beyond that the UI uses the filter.
+     - **Worker** (`@Scheduled` poll every 1 s, configurable through `catalog.bulk.*`):
+       - It claims a job with `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)`, which is safe with several instances, and takes over RUNNING jobs whose heartbeat is older than 60 s.
+       - Chunks of 500 products are read along the primary key, starting where the previous chunk ended.
+       - Each chunk is one transaction: lock the items (`SKIP LOCKED`), lock the products in id order, apply the change through the `Product` aggregate (completeness recomputed, version bumped, so an open form gets a 409), then record item results and counters together. Progress and results never disagree.
+       - Products whose category lacks the attribute are classified from the locked row alone, without loading their values.
+       - Results:
+         - UNCHANGED writes nothing and doesn't bump the version
+         - CLEAR on a required attribute of an ACTIVE product is SKIPPED with `WOULD_BREAK_ACTIVE`
+         - the status is never changed, so a SET may complete a draft but doesn't publish it
+       - If a chunk fails, its products are retried one by one, and a product that still fails is reported as FAILED/ERROR. Interrupted jobs resume from their PENDING items.
+     - **Supporting change:** `AttributeValue.Number` is kept canonical (`12.5000` equals `12.5`), so "unchanged" detection works for numbers.
+     - **Measured on 200k products (Docker):**
+       - submit (snapshot) 170–370 ms
+       - SET on all 39,282 books in about 34 s, roughly 1,150 products per second
+       - CLEAR on the same set in 20 s (25,375 skipped as `WOULD_BREAK_ACTIVE`; no ACTIVE product left incomplete)
+       - 54,697 non-applicable products in 4.8 s (20 s before the category shortcut)
+       - report endpoints 16–85 ms
+     - **Tests (`BulkJobIT`):** SET over a filter (updated, unchanged and skipped, the report, versions), CLEAR skipping active products, snapshot isolation, resuming a stale job while leaving a live one alone, one bad product failing alone while the rest of its chunk is applied, and validation without leftovers.
    - Frontend selection, bulk modal, job page.
 5. **Hardening and docs**
    - Fill in missing tests, error handling, loading and empty states.

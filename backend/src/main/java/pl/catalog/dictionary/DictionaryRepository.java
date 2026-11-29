@@ -2,7 +2,9 @@ package pl.catalog.dictionary;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -61,6 +63,11 @@ public class DictionaryRepository {
 				.query(MAPPER).optional()
 				.orElseThrow(() -> new IllegalStateException("Conflict on '" + value + "' but no existing entry"));
 		return new AddResult(existing, false);
+	}
+
+	/** For the given entry ids, the attribute each belongs to; unknown ids are absent. */
+	public Map<Long, Long> attributeIdsOf(Collection<Long> ids) {
+		return findByIds(ids).stream().collect(Collectors.toMap(DictionaryEntry::id, DictionaryEntry::attributeId));
 	}
 
 	/** Entries by id (unknown ids are skipped), e.g. labels for the values of one product. */

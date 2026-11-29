@@ -1,14 +1,11 @@
 package pl.catalog.product;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -20,7 +17,6 @@ import pl.catalog.common.ConflictException;
 import pl.catalog.common.FieldViolation;
 import pl.catalog.common.NotFoundException;
 import pl.catalog.common.ValidationException;
-import pl.catalog.dictionary.DictionaryEntry;
 import pl.catalog.dictionary.DictionaryRepository;
 import pl.catalog.product.ProductValidator.ValidProduct;
 
@@ -112,7 +108,7 @@ public class ProductService {
 	}
 
 	private ValidProduct validate(ProductRequest request, CategoryTree tree, Long productId) {
-		ProductValidator.Result result = ProductValidator.validate(request, tree, this::dictionaryOwners);
+		ProductValidator.Result result = ProductValidator.validate(request, tree, dictionaries::attributeIdsOf);
 		List<FieldViolation> violations = new ArrayList<>(result.violations());
 		if (result.ean() != null && eanTaken(result.ean(), productId)) {
 			violations.add(eanTaken());
@@ -143,11 +139,6 @@ public class ProductService {
 		}
 	}
 
-	private Map<Long, Long> dictionaryOwners(Collection<Long> entryIds) {
-		return dictionaries.findByIds(entryIds).stream()
-				.collect(Collectors.toMap(DictionaryEntry::id, DictionaryEntry::attributeId));
-	}
-
 	private Product load(long id) {
 		return products.findWithValuesById(id).orElseThrow(() -> new NotFoundException("Product", id));
 	}
@@ -168,26 +159,11 @@ public class ProductService {
 				.toList();
 		List<ProductDetails.AttributeValues> attributes = values.entrySet().stream()
 				.map(e -> new ProductDetails.AttributeValues(e.getKey(),
-						e.getValue().stream().map(ProductService::toJson).toList()))
+						e.getValue().stream().map(AttributeValue::toJson).toList()))
 				.toList();
 		return new ProductDetails(product.getId(), product.getEan(), product.getName(), product.getCategoryId(),
 				tree.pathLabel(product.getCategoryId()), product.getStatus(), product.getRequiredFilled(),
 				product.getRequiredTotal(), product.getVersion(), product.getCreatedAt(), product.getUpdatedAt(),
 				attributes, labels);
-	}
-
-	private static Object toJson(AttributeValue value) {
-		return switch (value) {
-			case AttributeValue.Text t -> t.value();
-			case AttributeValue.Number n -> plain(n.value());
-			case AttributeValue.Bool b -> b.value();
-			case AttributeValue.DictionaryRef d -> d.entryId();
-		};
-	}
-
-	/** numeric(19,4) comes back as 12.5000; send 12.5 (and 1000, not 1E+3). */
-	private static BigDecimal plain(BigDecimal number) {
-		BigDecimal stripped = number.stripTrailingZeros();
-		return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
 	}
 }

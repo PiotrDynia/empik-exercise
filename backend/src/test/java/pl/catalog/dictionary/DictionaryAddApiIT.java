@@ -59,7 +59,7 @@ class DictionaryAddApiIT extends AbstractIntegrationTest {
 
 	@AfterEach
 	void cleanUp() {
-		jdbc.sql("TRUNCATE dictionary_entry, attribute CASCADE").update();
+		new TestData(jdbc).deleteAll();
 		cache.refresh();
 	}
 
