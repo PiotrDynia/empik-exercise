@@ -1,11 +1,15 @@
 import { Alert, Button, Center, Group, Loader, Pagination, Select, Stack, Text, Title } from '@mantine/core'
 import { getRouteApi, Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useProducts } from '../../api/products'
 import { pl } from '../../i18n/pl'
 import { formatNumber, pluralize } from '../../lib/format'
 import { nextSort, PAGE_SIZES, toApiParams } from './listSearch'
 import { ProductFilters } from './ProductFilters'
+import { BulkChangeModal } from './BulkChangeModal'
 import { ProductTable } from './ProductTable'
+import { currentSelection, filterKey, selectedCount, toBulkSelection, toggleIds, type Selection } from './selection'
+import { SelectionBar } from './SelectionBar'
 
 const route = getRouteApi('/products')
 
@@ -14,6 +18,13 @@ export function ProductListPage() {
   const navigate = route.useNavigate()
   const products = useProducts(toApiParams(search))
   const data = products.data
+  const [rawSelection, setSelection] = useState<Selection>()
+  const [bulkOpen, setBulkOpen] = useState(false)
+  // A selection made under other filters no longer applies (paging and sorting keep it).
+  const selection = currentSelection(rawSelection, search)
+  const pageIds = data?.items.map((p) => p.id) ?? []
+  const pageFullySelected =
+    selection?.mode === 'IDS' && pageIds.length > 0 && pageIds.every((id) => selection.ids.has(id))
 
   return (
     <Stack>
@@ -32,6 +43,17 @@ export function ProductListPage() {
       </Group>
 
       <ProductFilters />
+
+      {selection && data && (
+        <SelectionBar
+          selection={selection}
+          total={data.total}
+          pageFullySelected={pageFullySelected}
+          onSelectAllMatching={() => setSelection({ filterKey: filterKey(search), mode: 'FILTER' })}
+          onClear={() => setSelection(undefined)}
+          onBulkChange={() => setBulkOpen(true)}
+        />
+      )}
 
       {products.isError && !data && (
         <Alert color="red" title={pl.products.loadError}>
@@ -53,6 +75,11 @@ export function ProductListPage() {
           sort={search.sort}
           onSort={(field) => navigate({ search: (prev) => ({ ...prev, sort: nextSort(prev.sort, field), page: 1 }) })}
           stale={products.isPlaceholderData}
+          selected={{
+            all: selection?.mode === 'FILTER',
+            ids: selection?.mode === 'IDS' ? selection.ids : new Set(),
+          }}
+          onSelect={(ids, checked) => setSelection(toggleIds(selection, search, ids, checked))}
         />
       )}
 
@@ -97,6 +124,14 @@ export function ProductListPage() {
             />
           </Group>
         </Group>
+      )}
+      {bulkOpen && selection && data && (
+        <BulkChangeModal
+          selection={toBulkSelection(selection, search)}
+          count={selectedCount(selection, data.total)}
+          categoryId={search.category}
+          onClose={() => setBulkOpen(false)}
+        />
       )}
     </Stack>
   )

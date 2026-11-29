@@ -459,7 +459,7 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - any filter change resets to page 1
      - **Table and paging:** sortable column headers (`aria-sort`), a completeness badge, `pl-PL` dates, a total with Polish plural forms (`Intl.PluralRules`), Mantine `Pagination` plus a page-size picker, and `keepPreviousData` so the old rows stay dimmed while the next page loads. Also: an empty state, a "page out of range" state with a link to page 1, and an error with retry.
      - **Tests:** schema parsing and fallbacks, API parameter mapping, sort toggling, plural forms, and a list page test with a URL-routing `fetch` mock (URL → request, URL → restored controls, sorting, filter → page 1, debounced search).
-3. **Write side**
+3. **Write side** ✅ (done 2026-11-29)
    - Product create and edit: validation, completeness, ACTIVE rule, category change, ETag/409. ✅
      - **Endpoints:** `GET /api/products/{id}` (body plus `ETag: "<version>"`), `POST /api/products` (201, `Location`, ETag), `PUT /api/products/{id}` (full replace, `If-Match` required).
      - **Value format:** each attribute is `{attributeId, values: [...]}`, where values are strings, numbers, booleans or dictionary entry ids depending on the type. The response uses the same shape, so the form can send it back unchanged, plus `dictionaryEntries` with the labels it needs.
@@ -507,7 +507,7 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - page tests with a mocked API that sees methods and bodies: inputs per type, save with `If-Match`, 422 mapping, conflict overwrite and reload, the category-change dialog, the inline dictionary add, and the create → redirect flow
        - totals: 46 frontend tests; typecheck and lint clean
      - **For phase 5:** the bundle is 723 kB (222 kB gzipped). Vite warns above 500 kB; lazy-loading the product routes would split it. There is also no unsaved-changes guard when leaving the form.
-4. **Bulk change**
+4. **Bulk change** ✅ (done 2026-11-29)
    - Job tables, submit with snapshot, worker, report endpoints. ✅
      - **`V3__bulk_jobs.sql`:** `bulk_job` stores the operation, the values as JSON, a selection description, counters and a heartbeat, with a CHECK that the counters add up. `bulk_job_item` holds one row per product, `PENDING` until it gets a result and a reason. Item rows have **no foreign keys**: they fire once per row and made snapshotting 200k products take 5.9 s instead of 0.9 s. Integrity holds without them, because items are inserted in the job's transaction and selected from `product` in the same statement, and nothing is deleted. The report uses a partial index over SKIPPED/FAILED only.
      - **API:**
@@ -538,7 +538,25 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
        - 54,697 non-applicable products in 4.8 s (20 s before the category shortcut)
        - report endpoints 16–85 ms
      - **Tests (`BulkJobIT`):** SET over a filter (updated, unchanged and skipped, the report, versions), CLEAR skipping active products, snapshot isolation, resuming a stale job while leaving a live one alone, one bad product failing alone while the rest of its chunk is applied, and validation without leftovers.
-   - Frontend selection, bulk modal, job page.
+   - Frontend selection, bulk modal, job page. ✅
+     - **Selection** (`selection.ts`, pure and unit-tested):
+       - Row checkboxes plus "select page" (with an indeterminate state). Ticked ids are kept across pages and sorting.
+       - When the whole page is ticked, the banner offers "Zaznacz wszystkie pasujące do filtrów (N)", which switches to FILTER mode: the rows show ticked and locked, and the request sends the list's filters instead of ids.
+       - A selection belongs to the filters it was made under, so changing a filter clears it.
+       - More than 10,000 ticked ids disables the action, with a hint to use "all matching".
+     - **Bulk modal:**
+       - Attribute picker with the filtered category's attributes grouped first.
+       - "Ustaw / Wyczyść".
+       - The value field reuses the product form's `AttributeField`, so a dictionary value can be searched or added inline here too.
+       - The skip rules are spelled out before submitting, and the submit button names the count ("Zmień w 48 213 produktach").
+       - A 422 shows on the fields. Success navigates to the job page.
+     - **Job page** (`/jobs/$jobId`):
+       - Polls every second while QUEUED or RUNNING, then stops.
+       - Shows the change ("Ustaw „Wydawnictwo” = Znak"), the selection (ticked count, or the filters with category path and dictionary label, plus a "Pokaż na liście" link back to that list view), and a progress bar with "500 z 1200 (41%)".
+       - Counters: changed, unchanged, skipped, errors. Skip reasons are shown in Polish.
+       - The report table switches between skipped, errors, changed and unchanged, with links to the products, and refreshes as progress moves.
+     - **`/jobs`:** the 20 most recent jobs with progress and status, refreshing while one runs. It is linked from the header as "Zmiany zbiorcze".
+     - **Tests:** 53 frontend tests in total; typecheck and lint are clean. They cover selection logic, ticked rows → modal → POST with ids → job page, "all matching" → POST with filters, the selection clearing on filter change, and the job page polling from RUNNING to DONE with the report.
 5. **Hardening and docs**
    - Fill in missing tests, error handling, loading and empty states.
    - Make number fields recognizable. Seeded names like "Klasa 9" don't reveal the type, so users type text into a number field and only learn on save. Fix in `AttributeField`, driven by the attribute's type, not its name:

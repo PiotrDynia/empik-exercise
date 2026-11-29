@@ -8,6 +8,8 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router'
 import { RootLayout } from './layout/RootLayout'
+import { BulkJobPage } from './pages/jobs/BulkJobPage'
+import { BulkJobsPage } from './pages/jobs/BulkJobsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProductCreatePage, ProductEditPage } from './pages/product/ProductPages'
 import { LIST_SEARCH_DEFAULTS, listSearchSchema } from './pages/products/listSearch'
@@ -50,17 +52,43 @@ const productEditRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/products/$productId',
   params: {
-    parse: ({ productId }) => {
-      const id = Number(productId)
-      if (!Number.isSafeInteger(id) || id <= 0) throw notFound()
-      return { productId: id }
-    },
+    parse: ({ productId }) => ({ productId: parseId(productId) }),
     stringify: ({ productId }) => ({ productId: String(productId) }),
   },
   component: ProductEditPage,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, productsRoute, productCreateRoute, productEditRoute])
+const jobsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/jobs',
+  component: BulkJobsPage,
+})
+
+const jobRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/jobs/$jobId',
+  params: {
+    parse: ({ jobId }) => ({ jobId: parseId(jobId) }),
+    stringify: ({ jobId }) => ({ jobId: String(jobId) }),
+  },
+  component: BulkJobPage,
+})
+
+const routeTree = rootRoute.addChildren([
+  indexRoute,
+  productsRoute,
+  productCreateRoute,
+  productEditRoute,
+  jobsRoute,
+  jobRoute,
+])
+
+/** A positive integer id from the path, or the not-found page. */
+function parseId(raw: string): number {
+  const id = Number(raw)
+  if (!Number.isSafeInteger(id) || id <= 0) throw notFound()
+  return id
+}
 
 /**
  * Flat query strings (`?q=lampa&category=12&page=2`) instead of the router's default JSON-encoded

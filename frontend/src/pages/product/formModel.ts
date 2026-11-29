@@ -111,18 +111,20 @@ export function validate(form: FormState, attributes: EffectiveAttribute[]): For
 export function toRequest(form: FormState, attributes: EffectiveAttribute[]): ProductRequest {
   const result: ProductRequest['attributes'] = []
   for (const attribute of attributes) {
-    const raw = form.values[attribute.id] ?? []
-    let values: AttributeJsonValue[]
-    if (attribute.type === 'TEXT') {
-      values = (raw as string[]).map((v) => v.trim()).filter((v) => v !== '')
-    } else if (attribute.type === 'NUMBER') {
-      values = (raw as string[]).map(parseNumberInput).filter((v): v is number => v !== null)
-    } else {
-      values = raw as AttributeJsonValue[]
-    }
+    const values = toJsonValues(attribute, form.values[attribute.id])
     if (values.length > 0) result.push({ attributeId: attribute.id, values })
   }
   return { name: form.name.trim(), ean: form.ean.trim(), categoryId: form.categoryId, status: form.status, attributes: result }
+}
+
+/** One attribute's form value → API JSON values (trimmed text, parsed numbers); shared with bulk change. */
+export function toJsonValues(attribute: Pick<AttributeSummary, 'type'>, raw: FormValue | undefined): AttributeJsonValue[] {
+  const list = raw ?? []
+  if (attribute.type === 'TEXT') return (list as string[]).map((v) => v.trim()).filter((v) => v !== '')
+  if (attribute.type === 'NUMBER') {
+    return (list as string[]).map(parseNumberInput).filter((v): v is number => v !== null)
+  }
+  return list as AttributeJsonValue[]
 }
 
 /** Server 422 errors → Polish messages per field (the first error per field wins). */

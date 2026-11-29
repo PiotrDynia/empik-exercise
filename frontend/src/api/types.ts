@@ -92,3 +92,51 @@ export type ProductRequest = {
 
 /** `field` is name | ean | categoryId | status | attributes.<id> */
 export type FieldViolation = { field: string; code: string; message: string }
+
+export type BulkOperation = 'SET' | 'CLEAR'
+export type BulkJobStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED'
+export type BulkItemStatus = 'PENDING' | 'UPDATED' | 'UNCHANGED' | 'SKIPPED' | 'FAILED'
+
+/** The list's filter, with the API's parameter names. */
+export type BulkFilter = { q?: string; categoryId?: number; status?: ProductStatus; entryId?: number }
+
+export type BulkSelection = { type: 'IDS'; ids: number[] } | { type: 'FILTER'; filter: BulkFilter }
+
+export type BulkJobRequest = {
+  selection: BulkSelection
+  attributeId: number
+  operation: BulkOperation
+  values: AttributeJsonValue[]
+}
+
+export type BulkJob = {
+  id: number
+  status: BulkJobStatus
+  attributeId: number
+  attributeName: string | null
+  operation: BulkOperation
+  values: AttributeJsonValue[]
+  dictionaryEntries: { id: number; value: string }[]
+  selection: { type: 'IDS'; count: number } | { type: 'FILTER'; filter: BulkFilter }
+  total: number
+  processed: number
+  updated: number
+  unchanged: number
+  skipped: number
+  failed: number
+  /** Skipped and failed items by reason, e.g. { WOULD_BREAK_ACTIVE: 7 } */
+  reasons: Record<string, number>
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export type BulkJobItem = {
+  productId: number
+  name: string
+  ean: string
+  categoryPath: string
+  status: BulkItemStatus
+  reason: string | null
+}

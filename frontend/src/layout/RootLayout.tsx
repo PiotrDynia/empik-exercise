@@ -13,6 +13,9 @@ export function RootLayout() {
             <Anchor component={Link} to="/products">
               {pl.nav.products}
             </Anchor>
+            <Anchor component={Link} to="/jobs">
+              {pl.nav.jobs}
+            </Anchor>
           </Group>
           <HealthBadge />
         </Group>

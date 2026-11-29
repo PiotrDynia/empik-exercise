@@ -1,4 +1,4 @@
-import { Badge, Group, Table, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { Badge, Checkbox, Group, Table, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import type { ProductListItem } from '../../api/types'
 import { AnchorLink } from '../../components/links'
 import { pl } from '../../i18n/pl'
@@ -11,14 +11,29 @@ type Props = {
   onSort: (field: SortField) => void
   /** A newer page is loading; the current rows stay visible but dimmed. */
   stale: boolean
+  /** Ticked rows; `all` = every product matching the filters (rows shown ticked and locked). */
+  selected: { all: boolean; ids: ReadonlySet<number> }
+  onSelect: (ids: number[], checked: boolean) => void
 }
 
-export function ProductTable({ items, sort, onSort, stale }: Props) {
+export function ProductTable({ items, sort, onSort, stale, selected, onSelect }: Props) {
+  const isSelected = (id: number) => selected.all || selected.ids.has(id)
+  const pageIds = items.map((p) => p.id)
+  const selectedOnPage = pageIds.filter(isSelected).length
   return (
     <Table.ScrollContainer minWidth={960}>
       <Table striped highlightOnHover verticalSpacing="xs" style={{ opacity: stale ? 0.6 : 1, transition: 'opacity 150ms' }}>
         <Table.Thead>
           <Table.Tr>
+            <Table.Th w={40}>
+              <Checkbox
+                aria-label={pl.selection.selectPage}
+                checked={selectedOnPage === pageIds.length && pageIds.length > 0}
+                indeterminate={selectedOnPage > 0 && selectedOnPage < pageIds.length}
+                disabled={selected.all}
+                onChange={(e) => onSelect(pageIds, e.currentTarget.checked)}
+              />
+            </Table.Th>
             <SortableTh field="name" sort={sort} onSort={onSort}>
               {pl.products.columns.name}
             </SortableTh>
@@ -37,7 +52,15 @@ export function ProductTable({ items, sort, onSort, stale }: Props) {
         </Table.Thead>
         <Table.Tbody>
           {items.map((p) => (
-            <Table.Tr key={p.id}>
+            <Table.Tr key={p.id} bg={isSelected(p.id) ? 'var(--mantine-primary-color-light)' : undefined}>
+              <Table.Td>
+                <Checkbox
+                  aria-label={pl.selection.selectRow(p.name)}
+                  checked={isSelected(p.id)}
+                  disabled={selected.all}
+                  onChange={(e) => onSelect([p.id], e.currentTarget.checked)}
+                />
+              </Table.Td>
               <Table.Td>
                 <AnchorLink to="/products/$productId" params={{ productId: p.id }} size="sm">
                   {p.name}
