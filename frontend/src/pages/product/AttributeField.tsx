@@ -2,6 +2,7 @@ import { Input, SegmentedControl, TagsInput, TextInput } from '@mantine/core'
 import type { EffectiveAttribute } from '../../api/types'
 import { pl } from '../../i18n/pl'
 import { DictionaryInput } from './DictionaryInput'
+import { NumberField } from './NumberField'
 import type { FormValue, Labels } from './formModel'
 
 type Props = {
@@ -18,7 +19,7 @@ type Props = {
  * | type       | single               | multi       |
  * |------------|----------------------|-------------|
  * | TEXT       | TextInput            | TagsInput   |
- * | NUMBER     | TextInput (decimal)  | TagsInput   |
+ * | NUMBER     | NumberField          | NumberField |
  * | BOOLEAN    | — / Tak / Nie        | (n/a)       |
  * | DICTIONARY | Select + "Dodaj"     | MultiSelect |
  *
@@ -61,8 +62,9 @@ export function AttributeField({ attribute, value, labels, error, onChange }: Pr
         </Input.Wrapper>
       )
     }
-    case 'TEXT':
-    case 'NUMBER': {
+    case 'NUMBER':
+      return <NumberField attribute={attribute} value={list as string[]} error={error} onChange={onChange} />
+    case 'TEXT': {
       const strings = list as string[]
       if (attribute.multiValued) {
         return (
@@ -73,7 +75,7 @@ export function AttributeField({ attribute, value, labels, error, onChange }: Pr
             value={strings}
             onChange={onChange}
             description={pl.product.multiHint}
-            splitChars={[]} // Enter only: "12,5" and "Kowalski, Jan" are single values
+            splitChars={[]} // Enter only: "Kowalski, Jan" is one value
             clearable
           />
         )
@@ -85,7 +87,6 @@ export function AttributeField({ attribute, value, labels, error, onChange }: Pr
           error={error}
           value={strings[0] ?? ''}
           onChange={(e) => onChange(e.currentTarget.value === '' ? [] : [e.currentTarget.value])}
-          inputMode={attribute.type === 'NUMBER' ? 'decimal' : undefined}
         />
       )
     }

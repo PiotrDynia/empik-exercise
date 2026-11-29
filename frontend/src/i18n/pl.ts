@@ -80,6 +80,13 @@ export const pl = {
     missing: 'Brakuje',
     activeNeedsComplete: 'Uzupełnij wymagane atrybuty, aby opublikować',
     multiHint: 'Wpisz wartość i naciśnij Enter',
+    number: {
+      placeholder: 'Liczba, np. 12,5',
+      multiPlaceholder: 'Liczba, np. 12,5 — Enter dodaje',
+      onlyDigits: 'To pole przyjmuje tylko liczby: cyfry, przecinek i minus',
+      marker: '123',
+      invalidTag: (value: string) => `„${value}” nie jest liczbą`,
+    },
     yes: 'Tak',
     no: 'Nie',
     unset: '—',

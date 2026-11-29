@@ -575,11 +575,19 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
      - **Bundle:** the product form, job pages and bulk modal are lazy-loaded, so no chunk exceeds Vite's 500 kB warning and the warning wasn't silenced. Honest effect: the landing list still downloads about 218 kB gzipped (was 222 kB), because React, Mantine, the router and React Query dominate and the list needs them all. The other pages load on first visit (or on hover). Acceptable for an internal tool.
      - **Tests:** 68 frontend (was 53), 51 + 55 backend.
        - frontend: API client failure modes, error messages and retry policy, the form snapshot, invalid ids in URLs → not found, a missing product shown at once (a single request), the crash screen, the unsaved-changes guard (stay, leave, none after saving), and a lost connection on save
-   - Make number fields recognizable. Seeded names like "Klasa 9" don't reveal the type, so users type text into a number field and only learn on save. Fix in `AttributeField`, driven by the attribute's type, not its name:
+   - Make number fields recognizable. Seeded names like "Klasa 9" don't reveal the type, so users type text into a number field and only learn on save. Fix in `AttributeField`, driven by the attribute's type, not its name: ✅
      - a placeholder showing the format, e.g. "Liczba, np. 12,5"
      - a small "123" marker in the input's right section
      - filter keystrokes to digits, comma, minus and space
      - validate on blur, so the error appears right away instead of on save
+     - **Done in `NumberField`**, used for single and multi-valued numbers in the product form and the bulk dialog:
+       - placeholder "Liczba, np. 12,5" (multi: "… — Enter dodaje")
+       - a dimmed "123" marker, and `inputMode="decimal"` for the numeric keyboard on touch devices
+       - typing or pasting keeps only digits, comma, dot, minus and spaces; when something was dropped, the field says "To pole przyjmuje tylko liczby: cyfry, przecinek i minus"
+       - on blur, a value that still doesn't parse ("1,2,3", "-") shows "Nieprawidłowa liczba"
+       - multi-valued: a tag that isn't a number is refused with "„1,2,3” nie jest liczbą"
+       - It stays a text input rather than `type="number"`, which handles the Polish "12,5" inconsistently across browsers.
+       - 4 component tests; 72 frontend tests in total.
    - Write the README sections: architecture and alternatives, simplifications and what's next, AI usage.
 
 **If time runs short, cut in this order:** the diff view in the conflict dialog (keep reload/overwrite), Playwright, the recent-jobs list, the polish on grouping inherited attributes.
