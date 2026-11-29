@@ -512,6 +512,11 @@ Maven isn't needed: the project uses the Maven wrapper (`./mvnw`).
    - Frontend selection, bulk modal, job page.
 5. **Hardening and docs**
    - Fill in missing tests, error handling, loading and empty states.
+   - Make number fields recognizable. Seeded names like "Klasa 9" don't reveal the type, so users type text into a number field and only learn on save. Fix in `AttributeField`, driven by the attribute's type, not its name:
+     - a placeholder showing the format, e.g. "Liczba, np. 12,5"
+     - a small "123" marker in the input's right section
+     - filter keystrokes to digits, comma, minus and space
+     - validate on blur, so the error appears right away instead of on save
    - Write the README sections: architecture and alternatives, simplifications and what's next, AI usage.
 
 **If time runs short, cut in this order:** the diff view in the conflict dialog (keep reload/overwrite), Playwright, the recent-jobs list, the polish on grouping inherited attributes.

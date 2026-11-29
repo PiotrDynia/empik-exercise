@@ -17,6 +17,7 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 | 2 | ✗ | Sometimes the AI tries too hard to translate English into Polish. For example, "Szkic" is not a good word for a draft version. "Draft" reads better, even though it is not a polish word. (L5)  |
 | 2 | ✓ | Spotted that TanStack Router's default JSON search parsing would turn an EAN query like `0012…` into a number (losing leading zeros) and quote strings in shared links; replaced it with flat `URLSearchParams` and let the zod schema restore the types. |
 | 3 | ✗ → ✓ | Mantine dropdown tests failed in jsdom. Instead of adding timeouts or `hidden: true`, it read the library source: Mantine treats changes to an unfocused input as autofill, and its transitions hide options. The fix was to focus the input, which a real user does anyway, and use Mantine's `env="test"`. (L2) |
+| 3 | ✗ | Clicking through the form by hand exposed a usability gap that all 46 tests missed: number fields looked like text fields, so with a meaningless name like "Klasa 9" I typed text and only found out on save. The tests checked the behavior as specified, not whether the field is understandable. Planned fix for phase 5: format placeholder, a "123" marker, keystroke filtering, and validation on blur. (L6) |
 
 ## Lessons
 
@@ -25,3 +26,4 @@ One line per notable moment: where the AI helped, or where it had to be correcte
 - **L3:** Let the AI lay out decisions and trade-offs; make the decisions yourself, in small reviewed steps.
 - **L4:** Benchmark the exact query the app runs, and compare against end-to-end timings: a simplified query can hide the real cost.
 - **L5:** Check how AI translates word, correct them by hand if needed.
+- **L6:** Green tests don't mean a usable UI. Click through every screen yourself; the AI tests what it specified, not what a user will misunderstand.
